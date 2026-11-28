@@ -709,9 +709,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       // 3. Fallback to generic Uri or path
       if (!initialized) {
-        if (_currentVideo.path.startsWith('content://') ||
-            _currentVideo.path.startsWith('http://') ||
+        if (_currentVideo.path.startsWith('http://') ||
             _currentVideo.path.startsWith('https://')) {
+          _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
+        } else if (_currentVideo.path.startsWith('content://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
         } else if (localFile != null && await localFile.exists()) {
           _controller = VideoPlayerController.file(localFile);
@@ -728,7 +729,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
 
       // If video duration is 0 (common for MKVs and downloaded movies before MediaStore index), fetch exact duration natively
-      if (_currentVideo.duration <= 0 && _currentVideo.path.isNotEmpty) {
+      if (_currentVideo.duration <= 0 && _currentVideo.path.isNotEmpty && !_currentVideo.path.startsWith('http')) {
         try {
           final dur = await _channel.invokeMethod<num>('getVideoDuration', {'path': _currentVideo.path});
           if (dur != null && dur > 0 && mounted) {
@@ -745,8 +746,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       await _controller.setLooping(_repeatMode == 'one');
       await _controller.play();
 
-      // Load native audio tracks and dual-audio channels
-      await _loadNativeAudioTracks();
+      // Load native audio tracks and dual-audio channels (local device files only)
+      if (!_currentVideo.path.startsWith('http')) {
+        await _loadNativeAudioTracks();
+      }
 
       // Resume video position if previously saved (FR-004, TC-006, MX-G06-004)
       try {
