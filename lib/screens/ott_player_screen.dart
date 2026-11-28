@@ -115,6 +115,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..setUserAgent('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
@@ -124,7 +125,10 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
             if (mounted) setState(() => _isLoading = false);
           },
           onWebResourceError: (error) {
-            if (mounted) setState(() => _hasError = true);
+            // Only trigger fatal error if main frame fails (ignore harmless tracker / ad / subresource drops)
+            if (error.isForMainFrame == true) {
+              if (mounted) setState(() => _hasError = true);
+            }
           },
         ),
       );
@@ -160,14 +164,14 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
 </head>
 <body>
   <iframe
-    src="https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&iv_load_policy=3"
-    allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+    src="https://www.youtube.com/embed/$ytId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&iv_load_policy=3&fs=1"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
     allowfullscreen>
   </iframe>
 </body>
 </html>
 ''';
-      _controller.loadHtmlString(html, baseUrl: 'https://www.youtube-nocookie.com');
+      _controller.loadHtmlString(html, baseUrl: 'https://www.youtube.com');
     } else if (widget.streamUrl != null && widget.streamUrl!.isNotEmpty) {
       _controller.loadRequest(Uri.parse(widget.streamUrl!));
     }

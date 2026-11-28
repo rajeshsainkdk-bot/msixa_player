@@ -225,6 +225,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
     _webController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..setUserAgent('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
@@ -240,7 +241,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   }
 
   void _loadEpisodeVideo() {
-    final ytId = widget.episode.youtubeId ?? 'mojZJ_aMv5E';
+    final ytId = widget.episode.youtubeId ?? '7DEPWW5cnTg';
     final html = '''
 <!DOCTYPE html>
 <html>
@@ -266,14 +267,14 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
 </head>
 <body>
   <iframe
-    src="https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3"
-    allow="autoplay; encrypted-media; fullscreen"
+    src="https://www.youtube.com/embed/$ytId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&fs=1"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
     allowfullscreen>
   </iframe>
 </body>
 </html>
 ''';
-    _webController.loadHtmlString(html, baseUrl: 'https://www.youtube-nocookie.com');
+    _webController.loadHtmlString(html, baseUrl: 'https://www.youtube.com');
   }
 
   @override

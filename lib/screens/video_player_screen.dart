@@ -681,11 +681,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       bool initialized = false;
 
-      // 1. Direct POSIX File descriptor first: Instant random seeking without Binder IPC stalls on large 2GB-10GB movies
-      final localFile = _currentVideo.path.isNotEmpty ? File(_currentVideo.path) : null;
-      if (localFile != null && await localFile.exists()) {
+      // 1. Direct Online Network Streams (Live TV, HLS .m3u8, MP4 Streams)
+      if (_currentVideo.path.startsWith('http://') || _currentVideo.path.startsWith('https://')) {
         try {
-          _controller = VideoPlayerController.file(localFile);
+          _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
           await _controller.initialize();
           initialized = true;
         } catch (_) {
@@ -694,7 +693,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         }
       }
 
-      // 2. MediaStore Content URI fallback on Android
+      // 2. Direct POSIX File descriptor: Instant random seeking without Binder IPC stalls on local device files
+      if (!initialized && !_currentVideo.path.startsWith('http')) {
+        final localFile = _currentVideo.path.isNotEmpty ? File(_currentVideo.path) : null;
+        if (localFile != null && await localFile.exists()) {
+          try {
+            _controller = VideoPlayerController.file(localFile);
+            await _controller.initialize();
+            initialized = true;
+          } catch (_) {
+            try { await _controller.dispose(); } catch (_) {}
+            initialized = false;
+          }
+        }
+      }
+
+      // 3. MediaStore Content URI fallback on Android
       final numericId = int.tryParse(_currentVideo.id);
       if (!initialized && numericId != null && numericId > 0 && Platform.isAndroid && !_currentVideo.path.startsWith('http')) {
         try {
@@ -707,15 +721,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         }
       }
 
-      // 3. Fallback to generic Uri or path
+      // 4. Fallback to generic Uri or path
       if (!initialized) {
         if (_currentVideo.path.startsWith('http://') ||
             _currentVideo.path.startsWith('https://')) {
           _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
         } else if (_currentVideo.path.startsWith('content://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
-        } else if (localFile != null && await localFile.exists()) {
-          _controller = VideoPlayerController.file(localFile);
+        } else if (!_currentVideo.path.startsWith('http') && File(_currentVideo.path).existsSync()) {
+          _controller = VideoPlayerController.file(File(_currentVideo.path));
         } else if (_currentVideo.path.contains('://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
         } else {
