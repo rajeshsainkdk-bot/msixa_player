@@ -9,7 +9,7 @@ import '../services/feedback_service.dart';
 import 'home_screen.dart';
 import 'videos_screen.dart';
 import 'library_screen.dart';
-import 'equalizer_screen.dart';
+import 'entertainment_screen.dart';
 import '../widgets/shorts_feed_view.dart';
 import '../services/intent_service.dart';
 
@@ -81,7 +81,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
       case 3:
         return const LibraryScreen();
       case 4:
-        return const EqualizerScreen();
+        return const EntertainmentScreen();
       default:
         return const HomeScreen();
     }
@@ -178,8 +178,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
                       label: lang.t('nav_library'),
                     ),
                     BottomNavigationBarItem(
-                      icon: const Icon(Icons.graphic_eq_rounded),
-                      label: lang.t('nav_sound_fx'),
+                      icon: const Icon(Icons.tv_rounded),
+                      activeIcon: const Icon(Icons.live_tv_rounded, color: Color(0xFF00E5FF)),
+                      label: lang.t('nav_entertainment'),
                     ),
                   ],
                 ),
