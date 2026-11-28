@@ -62,6 +62,8 @@ class ShortDramaSeries {
   final String totalEpisodes; // e.g. "24 Episodes"
   final String views; // e.g. "4.8M Views"
   final String rating; // e.g. "4.9 ★"
+  final bool isFullStory; // true for full story, false for teaser/preview (BRD ENT-06)
+  final String availabilityLabel; // 'Full Story Available', 'Teaser / Preview'
   final List<ShortDramaEpisode> episodes;
 
   const ShortDramaSeries({
@@ -75,6 +77,8 @@ class ShortDramaSeries {
     required this.totalEpisodes,
     required this.views,
     this.rating = '4.9 ★',
+    this.isFullStory = true,
+    this.availabilityLabel = 'Full Story Available',
     required this.episodes,
   });
 }
@@ -122,6 +126,8 @@ class OpenOttResolverService {
       totalEpisodes: '25 Episodes',
       views: '5.8M Views',
       rating: '4.9 ★',
+      isFullStory: true,
+      availabilityLabel: 'Full Story Available',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
@@ -163,6 +169,8 @@ class OpenOttResolverService {
       totalEpisodes: '12 Episodes',
       views: '7.2M Views',
       rating: '4.9 ★',
+      isFullStory: true,
+      availabilityLabel: 'Full Story Available',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
@@ -186,6 +194,8 @@ class OpenOttResolverService {
       totalEpisodes: '16 Episodes',
       views: '4.4M Views',
       rating: '4.8 ★',
+      isFullStory: true,
+      availabilityLabel: 'Full Story Available',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
@@ -209,6 +219,8 @@ class OpenOttResolverService {
       totalEpisodes: '10 Episodes',
       views: '3.9M Views',
       rating: '4.8 ★',
+      isFullStory: true,
+      availabilityLabel: 'Full Story Available',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
@@ -232,6 +244,8 @@ class OpenOttResolverService {
       totalEpisodes: '14 Episodes',
       views: '6.1M Views',
       rating: '4.9 ★',
+      isFullStory: false,
+      availabilityLabel: 'Teaser / Highlights',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,

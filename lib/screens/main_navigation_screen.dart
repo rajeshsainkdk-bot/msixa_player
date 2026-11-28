@@ -178,8 +178,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
                       label: lang.t('nav_library'),
                     ),
                     BottomNavigationBarItem(
-                      icon: const Icon(Icons.tv_rounded),
-                      activeIcon: const Icon(Icons.live_tv_rounded, color: Color(0xFF00E5FF)),
+                      icon: const Icon(Icons.movie_creation_rounded),
+                      activeIcon: const Icon(Icons.movie_filter_rounded, color: Color(0xFF00E5FF)),
                       label: lang.t('nav_entertainment'),
                     ),
                   ],

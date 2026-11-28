@@ -344,12 +344,12 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE50914),
+                  color: widget.series.isFullStory ? const Color(0xFF059669) : const Color(0xFFD97706),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
-                  'SHORT DRAMA',
-                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                child: Text(
+                  widget.series.availabilityLabel.toUpperCase(),
+                  style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
