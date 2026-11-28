@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
+import '../services/open_ott_resolver_service.dart';
 import 'ott_player_screen.dart';
+import 'short_dramas_screen.dart';
 
 /// Entertainment Episode Model for Multi-Episode Web Series
 class EntertainmentEpisode {
@@ -86,7 +88,8 @@ class EntertainmentScreen extends StatefulWidget {
 class _EntertainmentScreenState extends State<EntertainmentScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _activeCategory = 'all';
+  // 3 Grand Hub Pillars: 'all', 'short_dramas', 'series', 'movies', 'live_tv'
+  String _activeTab = 'all';
   final Set<String> _myList = {};
 
   // ==========================================
@@ -503,8 +506,9 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
   List<EntertainmentTitle> get _filteredTitles {
     final query = _searchQuery.trim().toLowerCase();
     return _catalog.where((item) {
-      final matchesCat = _activeCategory == 'all' || item.category == _activeCategory;
-      if (!matchesCat) return false;
+      if (_activeTab == 'series' && item.category != 'series') return false;
+      if (_activeTab == 'movies' && item.category != 'movies') return false;
+      if (_activeTab == 'live_tv' && item.category != 'live_tv' && item.category != 'bhakti' && item.category != 'music') return false;
       if (query.isEmpty) return true;
       return item.title.toLowerCase().contains(query) ||
           item.hindiTitle.toLowerCase().contains(query) ||
@@ -539,6 +543,18 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     );
   }
 
+  void _playShortDrama(ShortDramaSeries series, [int episodeIdx = 0]) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShortDramaPlayerScreen(
+          series: series,
+          initialEpisodeIndex: episodeIdx,
+        ),
+      ),
+    );
+  }
+
   void _toggleMyList(String id) {
     setState(() {
       if (_myList.contains(id)) {
@@ -562,6 +578,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
         final liveTvList = _catalog.where((t) => t.category == 'live_tv').toList();
         final bhaktiList = _catalog.where((t) => t.category == 'bhakti').toList();
         final musicList = _catalog.where((t) => t.category == 'music').toList();
+        final shortDramas = OpenOttResolverService.viralShortDramas;
 
         return Scaffold(
           backgroundColor: const Color(0xFF070B12), // Deep Obsidian Netflix Black
@@ -657,18 +674,17 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         ),
                         const SizedBox(height: 10),
 
-                        // Row 2: Category Quick Switcher (Netflix Top Bar Style)
+                        // Row 2: 3-in-1 Grand Category Switcher (OTT, Short Dramas, Live TV)
                         SizedBox(
                           height: 34,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: [
-                              _buildCategoryTab('all', lang.isHindi ? 'सभी (All)' : 'All'),
-                              _buildCategoryTab('series', lang.isHindi ? 'वेब सीरीज़' : 'Web Series'),
-                              _buildCategoryTab('movies', lang.isHindi ? 'फिल्में' : 'Movies'),
-                              _buildCategoryTab('live_tv', lang.isHindi ? '🔴 लाइव टीवी' : 'Live TV'),
-                              _buildCategoryTab('bhakti', lang.isHindi ? '🕉️ भक्ति' : 'Devotional'),
-                              _buildCategoryTab('music', lang.isHindi ? '🎵 म्यूज़िक' : 'Music TV'),
+                              _buildCategoryTab('all', lang.isHindi ? '🌟 ऑल (All)' : '🌟 All'),
+                              _buildCategoryTab('short_dramas', lang.isHindi ? '📱 शॉर्ट ड्रामा (ReelShort)' : '📱 Short Dramas'),
+                              _buildCategoryTab('series', lang.isHindi ? '🍿 वेब सीरीज़' : '🍿 Web Series'),
+                              _buildCategoryTab('movies', lang.isHindi ? '🎬 फिल्में' : '🎬 Movies'),
+                              _buildCategoryTab('live_tv', lang.isHindi ? '🔴 लाइव टीवी' : '🔴 Live TV'),
                             ],
                           ),
                         ),
@@ -716,55 +732,122 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                           ),
                         ),
                 ),
+              ] else if (_activeTab == 'short_dramas') ...[
+                // ==========================================
+                // REELSHORT / DRAMABOX EXCLUSIVE SECTION
+                // ==========================================
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: const [
+                            Icon(Icons.video_collection_rounded, color: Color(0xFFE50914), size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              '🔥 ट्रेंडिंग शॉर्ट ड्रामा (ReelShort Style)',
+                              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00E5FF).withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFF00E5FF), width: 0.8),
+                          ),
+                          child: const Text(
+                            '1-Min Episodes',
+                            style: TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 90),
+                  sliver: SliverGrid(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.66,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 14,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final drama = shortDramas[index % shortDramas.length];
+                        return _buildShortDramaCard(drama, lang);
+                      },
+                      childCount: shortDramas.length,
+                    ),
+                  ),
+                ),
               ] else ...[
+                // ==========================================
+                // GENERAL NETFLIX / HOTSTAR HUB VIEW
+                // ==========================================
+
                 // 2. Netflix-Style Hero Billboard (Featured Spotlight Showcase)
-                if (_activeCategory == 'all' || _activeCategory == 'series')
+                if (_activeTab == 'all' || _activeTab == 'series')
                   SliverToBoxAdapter(
                     child: _buildNetflixHeroBillboard(featured, lang),
                   ),
 
                 // 3. Signature Netflix "TOP 10 IN INDIA TODAY" Row
-                if (_activeCategory == 'all') ...[
+                if (_activeTab == 'all') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🏆 टॉप 10 भारत में आज • Top 10 Today' : '🏆 Top 10 in India Today',
                   ),
                   _buildNetflixTop10Row(top10Titles, lang),
                 ],
 
-                // 4. Binge-Worthy Indian Web Series & Dramas
-                if (_activeCategory == 'all' || _activeCategory == 'series') ...[
+                // 4. VIRAL SHORT DRAMAS ROW (ReelShort / DramaBox Spotlight on Home)
+                if (_activeTab == 'all') ...[
+                  _buildSectionTitle(
+                    title: lang.isHindi ? '📱 शॉर्ट ड्रामा व रील्स सीरीज (ReelShort)' : '📱 Viral Short Dramas',
+                    onSeeAll: () => setState(() => _activeTab = 'short_dramas'),
+                  ),
+                  _buildShortDramasRow(shortDramas, lang),
+                ],
+
+                // 5. Binge-Worthy Indian Web Series & Dramas
+                if (_activeTab == 'all' || _activeTab == 'series') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🍿 लोकप्रिय वेब सीरीज़ व ड्रामा' : '🍿 Binge-Worthy Web Series',
                   ),
                   _buildHorizontalPosterRow(seriesList, lang),
                 ],
 
-                // 5. 24x7 Live TV Channels (Real Verified Streams)
-                if (_activeCategory == 'all' || _activeCategory == 'live_tv') ...[
+                // 6. 24x7 Live TV Channels (Real Verified Streams)
+                if (_activeTab == 'all' || _activeTab == 'live_tv') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🔴 24x7 लाइव टीवी व राष्ट्रीय समाचार' : '🔴 24x7 Live TV & News',
                   ),
                   _buildHorizontalLiveTvRow(liveTvList, lang),
                 ],
 
-                // 6. Blockbuster Indian Cinema & Classics
-                if (_activeCategory == 'all' || _activeCategory == 'movies') ...[
+                // 7. Blockbuster Indian Cinema & Classics
+                if (_activeTab == 'all' || _activeTab == 'movies') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🎬 सुपरहिट सिनेमा व ऑल-टाइम ब्लॉकबस्टर' : '🎬 Blockbuster Indian Cinema',
                   ),
                   _buildHorizontalPosterRow(moviesList, lang),
                 ],
 
-                // 7. 24x7 Bhakti & Live Aarti
-                if (_activeCategory == 'all' || _activeCategory == 'bhakti') ...[
+                // 8. 24x7 Bhakti & Live Aarti
+                if (_activeTab == 'all' || _activeTab == 'live_tv') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🕉️ 24x7 लाइव दर्शन, आरती व भजन' : '🕉️ 24x7 Live Darshan & Aarti',
                   ),
                   _buildHorizontalLiveTvRow(bhaktiList, lang),
                 ],
 
-                // 8. 24x7 Music TV
-                if (_activeCategory == 'all' || _activeCategory == 'music') ...[
+                // 9. 24x7 Music TV
+                if (_activeTab == 'all' || _activeTab == 'live_tv') ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🎵 24x7 नॉन-स्टॉप म्यूज़िक टीवी' : '🎵 24x7 Music TV & Concerts',
                   ),
@@ -781,9 +864,9 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
   }
 
   Widget _buildCategoryTab(String key, String label) {
-    final isSelected = _activeCategory == key;
+    final isSelected = _activeTab == key;
     return GestureDetector(
-      onTap: () => setState(() => _activeCategory = key),
+      onTap: () => setState(() => _activeTab = key),
       child: Container(
         margin: const EdgeInsets.only(right: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -808,18 +891,228 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     );
   }
 
-  Widget _buildSectionTitle({required String title}) {
+  Widget _buildSectionTitle({required String title, VoidCallback? onSeeAll}) {
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-        child: Text(
-          title,
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.3,
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: GoogleFonts.outfit(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.3,
+              ),
+            ),
+            if (onSeeAll != null)
+              GestureDetector(
+                onTap: onSeeAll,
+                child: const Text(
+                  'See All >',
+                  style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================
+  // SHORT DRAMA CARD (DramaBox / ReelShort Format)
+  // ==========================================
+  Widget _buildShortDramaCard(ShortDramaSeries drama, LanguageService lang) {
+    return GestureDetector(
+      onTap: () => _playShortDrama(drama),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF131A2A),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CachedNetworkImage(
+                      imageUrl: drama.posterUrl,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
+                      errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
+                    ),
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE50914),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          drama.totalEpisodes,
+                          style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.7),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          drama.rating,
+                          style: const TextStyle(color: Color(0xFFFFD700), fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.7),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.play_arrow_rounded, color: Color(0xFF00E5FF), size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    lang.isHindi ? drama.hindiTitle : drama.title,
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(drama.genre, style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 9, fontWeight: FontWeight.w600)),
+                      Text(drama.views, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================
+  // REELSHORT HORIZONTAL ROW ON ALL TAB
+  // ==========================================
+  Widget _buildShortDramasRow(List<ShortDramaSeries> dramas, LanguageService lang) {
+    return SliverToBoxAdapter(
+      child: SizedBox(
+        height: 215,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: dramas.length,
+          itemBuilder: (context, index) {
+            final drama = dramas[index];
+            return GestureDetector(
+              onTap: () => _playShortDrama(drama),
+              child: Container(
+                width: 125,
+                margin: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131A2A),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                      child: Stack(
+                        children: [
+                          CachedNetworkImage(
+                            imageUrl: drama.posterUrl,
+                            height: 155,
+                            width: 125,
+                            fit: BoxFit.cover,
+                            placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
+                            errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
+                          ),
+                          Positioned(
+                            top: 6,
+                            left: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE50914),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                drama.totalEpisodes,
+                                style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.7),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.play_arrow_rounded, color: Color(0xFF00E5FF), size: 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            drama.title,
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            drama.genre,
+                            style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 9, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -836,15 +1129,12 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. High-Res Cinematic Backdrop
           CachedNetworkImage(
             imageUrl: title.bannerUrl,
             fit: BoxFit.cover,
             placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
             errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
           ),
-
-          // 2. Multi-stop Gradient Vignette (Dark bottom fade)
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -860,8 +1150,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
               ),
             ),
           ),
-
-          // 3. Featured Details Overlay
           Positioned(
             left: 16,
             right: 16,
@@ -870,7 +1158,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // "M SERIES" Red Badge
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -898,8 +1185,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                   ],
                 ),
                 const SizedBox(height: 6),
-
-                // Giant Title
                 Text(
                   lang.isHindi ? title.hindiTitle : title.title,
                   textAlign: TextAlign.center,
@@ -913,8 +1198,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
-
-                // Top 10 Badge & Metadata
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -937,12 +1220,9 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
-                // Action CTA Buttons: [ ▶ Play ] [ + My List ] [ ℹ Info ]
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // Solid White Netflix Play Button
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
@@ -958,8 +1238,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                       onPressed: () => _playTitle(title),
                     ),
                     const SizedBox(width: 12),
-
-                    // Semi-transparent My List button
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.white.withOpacity(0.12),
@@ -979,8 +1257,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                       onPressed: () => _toggleMyList(title.id),
                     ),
                     const SizedBox(width: 8),
-
-                    // Details Info Icon Button
                     IconButton(
                       icon: const Icon(Icons.info_outline_rounded, color: Colors.white, size: 22),
                       onPressed: () => _openTitleDetails(title),
@@ -1016,7 +1292,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                 margin: const EdgeInsets.only(right: 12),
                 child: Stack(
                   children: [
-                    // Giant Stylized Rank Number (1, 2, 3...)
                     Positioned(
                       left: -4,
                       bottom: -10,
@@ -1025,7 +1300,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         style: GoogleFonts.syne(
                           fontSize: 100,
                           fontWeight: FontWeight.w900,
-                          color: const Color(0xFF1E2638), // Metallic dark grey 3D number
+                          color: const Color(0xFF1E2638),
                           shadows: [
                             const Shadow(
                               color: Color(0xFF00E5FF),
@@ -1036,8 +1311,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         ),
                       ),
                     ),
-
-                    // Vertical Poster Card (Shifted right over the number)
                     Positioned(
                       left: 36,
                       top: 0,
@@ -1054,7 +1327,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
                               errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
                             ),
-                            // Top 10 Red Badge
                             Positioned(
                               top: 6,
                               left: 6,
@@ -1117,7 +1389,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
                         errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
                       ),
-                      // Top Quality Badge
                       Positioned(
                         top: 6,
                         right: 6,
@@ -1320,20 +1591,17 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           ),
           child: Column(
             children: [
-              // 1. Drag Handle
               Container(
                 margin: const EdgeInsets.only(top: 8, bottom: 4),
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(color: Colors.white30, borderRadius: BorderRadius.circular(2)),
               ),
-
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 2. Wide Backdrop Header with Play Button
                       Stack(
                         children: [
                           CachedNetworkImage(
@@ -1371,8 +1639,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                           ),
                         ],
                       ),
-
-                      // 3. Title & Metadata
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                         child: Column(
@@ -1426,8 +1692,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-
-                            // Full-width White "▶ Watch Now" Button
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(
@@ -1449,15 +1713,11 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               ),
                             ),
                             const SizedBox(height: 12),
-
-                            // Synopsis
                             Text(
                               title.description,
                               style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13, height: 1.4),
                             ),
                             const SizedBox(height: 10),
-
-                            // Cast & Director
                             Text(
                               'Starring: ${title.cast}',
                               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
@@ -1468,8 +1728,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                             ),
                             const SizedBox(height: 16),
-
-                            // Action Icons Row: [ + My List ] [ 👍 Rate ] [ ↗ Share ]
                             Row(
                               children: [
                                 Column(
@@ -1526,8 +1784,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                           ],
                         ),
                       ),
-
-                      // 4. Series Episodes Tab (If Series)
                       if (title.episodes != null && title.episodes!.isNotEmpty) ...[
                         const Divider(color: Colors.white12, height: 28),
                         Padding(
