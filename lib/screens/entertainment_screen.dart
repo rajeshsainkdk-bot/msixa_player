@@ -184,8 +184,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2023',
       durationOrSeasons: 'Season 1 • 58 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
       providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Now',
@@ -206,8 +206,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2023',
       durationOrSeasons: 'Season 1 • 40 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
       providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Now',
@@ -228,8 +228,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2021',
       durationOrSeasons: 'Season 1 • 5 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
       providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -241,7 +241,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 1: मजबूत प्लान',
           duration: '44m 12s',
           description: 'Abhilash faces the harsh reality of another attempt while SK and Guri try to keep morale high.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
           videoId: '0Kl1ucZuSZ8',
         ),
         EntertainmentEpisode(
@@ -250,7 +250,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 2: टीचर सही होना चाहिए',
           duration: '41m 30s',
           description: 'Sandeep Bhaiya introduces the essence of balancing persistence with personal sanity.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/7xdt3z85hu4/hqdefault.jpg',
           videoId: '7xdt3z85hu4',
         ),
         EntertainmentEpisode(
@@ -259,7 +259,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 3: पॉजिटिव रहो यार',
           duration: '48m 15s',
           description: 'Friendship undergoes severe strain as prelims results are announced.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/WeWXC_ivl5s/hqdefault.jpg',
           videoId: 'WeWXC_ivl5s',
         ),
       ],
@@ -279,8 +279,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2019',
       durationOrSeasons: 'Season 1 • 5 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
       providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -292,7 +292,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 1: इन्वेंट्री',
           duration: '45m 02s',
           description: 'Vaibhav arrives in Kota, gets assigned to the lowest batch A10, and meets Jeetu Bhaiya.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
           videoId: 'JWbnEt3xuos',
         ),
         EntertainmentEpisode(
@@ -301,7 +301,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 2: असेंबली लाइन',
           duration: '38m 40s',
           description: 'Struggling with insomnia and Inorganic Chemistry, Vaibhav seeks Jeetu Bhaiya’s 21-day rule.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/zW-fcAGzEew/hqdefault.jpg',
           videoId: 'zW-fcAGzEew',
         ),
         EntertainmentEpisode(
@@ -310,7 +310,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 3: ऑप्टिमाइजेशन',
           duration: '42m 18s',
           description: 'Preparation for the batch shuffling test puts friendships and study plans to test.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/gIwgSpEg6ZY/hqdefault.jpg',
           videoId: 'gIwgSpEg6ZY',
         ),
       ],
@@ -330,8 +330,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2021',
       durationOrSeasons: 'Season 1 • 8 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/Y_2y4y0kQig/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/Y_2y4y0kQig/hqdefault.jpg',
       providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -343,7 +343,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 1: लग गई',
           duration: '22m 14s',
           description: 'The lottery ticket is revealed and Babloo ji undergoes unprecedented euphoria.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/Y_2y4y0kQig/hqdefault.jpg',
           videoId: 'Y_2y4y0kQig',
         ),
         EntertainmentEpisode(
@@ -352,7 +352,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
           hindiTitle: 'एपिसोड 2: बस कर बब्लू',
           duration: '20m 45s',
           description: 'News spreads through the colony and long-lost relatives make sudden visits.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
+          thumbnailUrl: 'https://i.ytimg.com/vi/7oKiAPIJ7nU/hqdefault.jpg',
           videoId: '7oKiAPIJ7nU',
         ),
       ],
@@ -376,8 +376,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '1994',
       durationOrSeasons: '2h 40m',
       quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/A2SrzL0p70w/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/A2SrzL0p70w/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -398,8 +398,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2006',
       durationOrSeasons: '2h 33m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/TmxYlA26Jr4/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/TmxYlA26Jr4/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -420,8 +420,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2007',
       durationOrSeasons: '2h 17m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/LKNHVDPKy7g/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/LKNHVDPKy7g/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -442,8 +442,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2007',
       durationOrSeasons: '2h 39m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/AKiynoClCaA/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/AKiynoClCaA/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -464,8 +464,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2006',
       durationOrSeasons: '2h 44m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1518173946687-a4c8a383392e?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1518173946687-a4c8a383392e?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/5t6D0lXIVjY/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/5t6D0lXIVjY/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -486,8 +486,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2022',
       durationOrSeasons: '2h 28m',
       quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/A2SrzL0p70w/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/A2SrzL0p70w/hqdefault.jpg',
       providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Now',
@@ -512,8 +512,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2024',
       durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/Nq2wYlWFucg/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/Nq2wYlWFucg/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       streamUrl: 'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
@@ -537,8 +537,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2024',
       durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/Xmm3Kr5P1Uw/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/Xmm3Kr5P1Uw/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       videoId: 'Xmm3Kr5P1Uw',
@@ -561,8 +561,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2024',
       durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/nyd-xznCpJc/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/nyd-xznCpJc/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       videoId: 'nyd-xznCpJc',
@@ -585,8 +585,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2024',
       durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/FkwtmaSJh3k/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/FkwtmaSJh3k/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       videoId: 'FkwtmaSJh3k',
@@ -613,8 +613,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2024',
       durationOrSeasons: '1h 22m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/g3qYITvlhrM/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/g3qYITvlhrM/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -635,8 +635,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       releaseYear: '2022',
       durationOrSeasons: '1h 35m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
+      posterUrl: 'https://i.ytimg.com/vi/0VVYLLk_N1s/hqdefault.jpg',
+      bannerUrl: 'https://i.ytimg.com/vi/0VVYLLk_N1s/hqdefault.jpg',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
@@ -730,21 +730,21 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
             'title': 'Kantara',
             'time': '1h 12m left',
             'progress': 0.45,
-            'image': 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+            'image': 'https://i.ytimg.com/vi/A2SrzL0p70w/hqdefault.jpg',
             'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'movie_kantara')),
           },
           {
             'title': 'Mere Humsafar - Ep 05',
             'time': '12m left',
             'progress': 0.65,
-            'image': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
+            'image': 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
             'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'drama_mere_humsafar')),
           },
           {
             'title': 'TVF Aspirants - Ep 02',
             'time': '28m left',
             'progress': 0.35,
-            'image': 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+            'image': 'https://i.ytimg.com/vi/7xdt3z85hu4/hqdefault.jpg',
             'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'series_aspirants'), 1),
           },
         ];
@@ -942,11 +942,16 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                       children: [
                         // Background Poster
                         CachedNetworkImage(
-                          imageUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=1200&q=80',
+                          imageUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
                           fit: BoxFit.cover,
                           alignment: Alignment.center,
                           placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                          errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                          errorWidget: (_, __, ___) => Container(
+                            color: const Color(0xFF141C2E),
+                            child: const Center(
+                              child: Icon(Icons.movie_filter_rounded, color: Colors.white24, size: 28),
+                            ),
+                          ),
                         ),
 
                         // Gradient Shade Overlay
@@ -1206,8 +1211,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                                       CachedNetworkImage(
                                         imageUrl: item['image'] as String,
                                         fit: BoxFit.cover,
-                                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                        placeholder: (_, __) => Container(
+                                          color: const Color(0xFF141C2E),
+                                          child: const Center(
+                                            child: SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                            ),
+                                          ),
+                                        ),
+                                        errorWidget: (_, __, ___) => Container(
+                                          color: const Color(0xFF141C2E),
+                                          child: const Center(
+                                            child: Icon(Icons.movie_outlined, color: Colors.white24, size: 24),
+                                          ),
+                                        ),
                                       ),
                                       // Dark shade
                                       Container(color: Colors.black.withOpacity(0.35)),
@@ -1308,8 +1327,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                                       CachedNetworkImage(
                                         imageUrl: drama.posterUrl,
                                         fit: BoxFit.cover,
-                                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                        placeholder: (_, __) => Container(
+                                          color: const Color(0xFF141C2E),
+                                          child: const Center(
+                                            child: SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                            ),
+                                          ),
+                                        ),
+                                        errorWidget: (_, __, ___) => Container(
+                                          color: const Color(0xFF141C2E),
+                                          child: const Center(
+                                            child: Icon(Icons.play_circle_outline_rounded, color: Colors.white24, size: 28),
+                                          ),
+                                        ),
                                       ),
                                       Positioned(
                                         top: 6,
@@ -1567,8 +1600,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                             CachedNetworkImage(
                               imageUrl: t.posterUrl,
                               fit: BoxFit.cover,
-                              placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                              errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                              placeholder: (_, __) => Container(
+                                color: const Color(0xFF141C2E),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (_, __, ___) => Container(
+                                color: const Color(0xFF141C2E),
+                                child: const Center(
+                                  child: Icon(Icons.movie_outlined, color: Colors.white24, size: 24),
+                                ),
+                              ),
                             ),
                             // Quality Badge
                             Positioned(
@@ -1652,8 +1699,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                             CachedNetworkImage(
                               imageUrl: ch.posterUrl,
                               fit: BoxFit.cover,
-                              placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                              errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                              placeholder: (_, __) => Container(
+                                color: const Color(0xFF141C2E),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (_, __, ___) => Container(
+                                color: const Color(0xFF141C2E),
+                                child: const Center(
+                                  child: Icon(Icons.live_tv_rounded, color: Colors.white24, size: 24),
+                                ),
+                              ),
                             ),
                             Container(color: Colors.black.withOpacity(0.35)),
                             // RED LIVE PULSE BADGE
@@ -1755,8 +1816,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                           CachedNetworkImage(
                             imageUrl: title.bannerUrl,
                             fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                            errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                            placeholder: (_, __) => Container(
+                              color: const Color(0xFF141C2E),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                ),
+                              ),
+                            ),
+                            errorWidget: (_, __, ___) => Container(
+                              color: const Color(0xFF141C2E),
+                              child: const Center(
+                                child: Icon(Icons.movie_filter_rounded, color: Colors.white24, size: 32),
+                              ),
+                            ),
                           ),
                           Container(
                             decoration: BoxDecoration(
@@ -1883,8 +1958,22 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               child: CachedNetworkImage(
                                 imageUrl: ep.thumbnailUrl,
                                 fit: BoxFit.cover,
-                                placeholder: (_, __) => Container(color: Colors.white10),
-                                errorWidget: (_, __, ___) => Container(color: Colors.white10),
+                                placeholder: (_, __) => Container(
+                                  color: const Color(0xFF141C2E),
+                                  child: const Center(
+                                    child: SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(strokeWidth: 1.2, color: Colors.white24),
+                                    ),
+                                  ),
+                                ),
+                                errorWidget: (_, __, ___) => Container(
+                                  color: const Color(0xFF141C2E),
+                                  child: const Center(
+                                    child: Icon(Icons.play_circle_outline_rounded, color: Colors.white24, size: 18),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

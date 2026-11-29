@@ -219,8 +219,22 @@ class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
                       imageUrl: featured.posterUrl,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
-                      placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
-                      errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
+                      placeholder: (_, __) => Container(
+                        color: const Color(0xFF141C2E),
+                        child: const Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                          ),
+                        ),
+                      ),
+                      errorWidget: (_, __, ___) => Container(
+                        color: const Color(0xFF141C2E),
+                        child: const Center(
+                          child: Icon(Icons.movie_filter_rounded, color: Colors.white24, size: 32),
+                        ),
+                      ),
                     ),
 
                     // Cinematic Gradient Overlay
@@ -414,8 +428,22 @@ class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
                                   CachedNetworkImage(
                                     imageUrl: drama.posterUrl,
                                     fit: BoxFit.cover,
-                                    placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                                    errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                    placeholder: (_, __) => Container(
+                                      color: const Color(0xFF141C2E),
+                                      child: const Center(
+                                        child: SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
+                                        ),
+                                      ),
+                                    ),
+                                    errorWidget: (_, __, ___) => Container(
+                                      color: const Color(0xFF141C2E),
+                                      child: const Center(
+                                        child: Icon(Icons.play_circle_outline_rounded, color: Colors.white24, size: 28),
+                                      ),
+                                    ),
                                   ),
                                   // Top Badge
                                   Positioned(
