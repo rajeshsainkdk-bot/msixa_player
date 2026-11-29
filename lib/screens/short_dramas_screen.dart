@@ -299,7 +299,7 @@ class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            featured.title,
+                            featured.hindiTitle.isNotEmpty ? featured.hindiTitle : featured.title,
                             style: GoogleFonts.syne(
                               color: Colors.white,
                               fontSize: 18,
@@ -506,7 +506,7 @@ class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            drama.title,
+                            drama.hindiTitle.isNotEmpty ? drama.hindiTitle : drama.title,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -831,10 +831,36 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
       }
       streamUrl ??= ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId);
 
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(streamUrl));
-      await _videoController!.initialize();
-      _videoController!.setLooping(true);
-      if (mounted) {
+      bool initialized = false;
+      final candidates = <String>[
+        streamUrl,
+        ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId),
+      ];
+
+      for (final url in candidates) {
+        if (url.isEmpty) continue;
+        try {
+          _videoController = VideoPlayerController.networkUrl(
+            Uri.parse(url),
+            httpHeaders: const {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+              'Referer': 'https://www.youtube.com/',
+            },
+          );
+          await _videoController!.initialize();
+          initialized = true;
+          break;
+        } catch (_) {
+          try {
+            await _videoController?.dispose();
+          } catch (_) {}
+          _videoController = null;
+        }
+      }
+
+      if (initialized && mounted) {
+        _videoController!.setLooping(true);
         setState(() {
           _isInitialized = true;
           _hasError = false;
@@ -843,6 +869,8 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
           _videoController!.play();
           setState(() => _isPlaying = true);
         }
+      } else if (mounted) {
+        setState(() => _hasError = true);
       }
     } catch (_) {
       if (mounted) setState(() => _hasError = true);
@@ -892,7 +920,9 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
           if (_isInitialized && _videoController != null)
             SizedBox.expand(
               child: FittedBox(
-                fit: BoxFit.cover,
+                fit: (_videoController!.value.size.width <= _videoController!.value.size.height)
+                    ? BoxFit.cover
+                    : BoxFit.contain,
                 child: SizedBox(
                   width: _videoController!.value.size.width,
                   height: _videoController!.value.size.height,

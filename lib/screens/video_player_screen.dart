@@ -196,6 +196,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _showShortcuts = true;
   bool _isQuickActionsExpanded = false;
   bool _showVideoDisplay = true;
+  bool _orientationConfigured = false;
 
   // MX Floating Top Pill HUD
   String? _pillHudMessage;
@@ -677,19 +678,43 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _isInitialized = false;
         _hasError = false;
         _errorMessage = '';
+        _orientationConfigured = false;
       });
 
       bool initialized = false;
 
       // 1. Direct Online Network Streams (Live TV, HLS .m3u8, MP4 Streams)
       if (_currentVideo.path.startsWith('http://') || _currentVideo.path.startsWith('https://')) {
-        try {
-          _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
-          await _controller.initialize();
-          initialized = true;
-        } catch (_) {
-          try { await _controller.dispose(); } catch (_) {}
-          initialized = false;
+        final candidates = <String>[
+          _currentVideo.path,
+          if (_currentVideo.fallbackPath != null &&
+              _currentVideo.fallbackPath!.isNotEmpty &&
+              _currentVideo.fallbackPath != _currentVideo.path)
+            _currentVideo.fallbackPath!,
+          ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
+        ];
+
+        for (final url in candidates) {
+          if (url.isEmpty) continue;
+          try {
+            _controller = VideoPlayerController.networkUrl(
+              Uri.parse(url),
+              httpHeaders: const {
+                'User-Agent':
+                    'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                'Referer': 'https://www.youtube.com/',
+              },
+            );
+            await _controller.initialize();
+            _currentVideo = _currentVideo.copyWith(path: url);
+            initialized = true;
+            break;
+          } catch (_) {
+            try {
+              await _controller.dispose();
+            } catch (_) {}
+            initialized = false;
+          }
         }
       }
 
@@ -725,13 +750,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       if (!initialized) {
         if (_currentVideo.path.startsWith('http://') ||
             _currentVideo.path.startsWith('https://')) {
-          _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
+          final poolUrl = ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id);
+          _controller = VideoPlayerController.networkUrl(
+            Uri.parse(poolUrl),
+            httpHeaders: const {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+            },
+          );
+          await _controller.initialize();
+          _currentVideo = _currentVideo.copyWith(path: poolUrl);
+          initialized = true;
         } else if (_currentVideo.path.startsWith('content://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
+          await _controller.initialize();
+          initialized = true;
         } else if (!_currentVideo.path.startsWith('http') && File(_currentVideo.path).existsSync()) {
           _controller = VideoPlayerController.file(File(_currentVideo.path));
+          await _controller.initialize();
+          initialized = true;
         } else if (_currentVideo.path.contains('://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
+          await _controller.initialize();
+          initialized = true;
         } else {
           setState(() {
             _hasError = true;
@@ -739,7 +780,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           });
           return;
         }
-        await _controller.initialize();
       }
 
       // If video duration is 0 (common for MKVs and downloaded movies before MediaStore index), fetch exact duration natively
@@ -811,29 +851,33 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       } catch (_) {}
 
       final videoSize = _controller.value.size;
-      final bool isWide = (videoSize.width == 0 || videoSize.height == 0)
-          ? _currentVideo.path.startsWith('http')
-          : videoSize.width >= videoSize.height;
+      final double videoWidth = videoSize.width;
+      final double videoHeight = videoSize.height;
+      final double aspect = (videoWidth > 0 && videoHeight > 0)
+          ? (videoWidth / videoHeight)
+          : (_controller.value.aspectRatio > 0 ? _controller.value.aspectRatio : 16 / 9);
 
-      // Default widescreen OTT/entertainment videos to full-screen fit (no small black-bar box)
-      if (_currentVideo.path.startsWith('http') && isWide) {
-        _fitMode = BoxFit.cover;
-      }
+      // Auto Screen Fit & Auto Orientation according to Video Aspect Ratio:
+      // Vertical (aspect < 0.95): Auto Portrait, BoxFit.cover to fill screen vertically edge-to-edge
+      // Horizontal (aspect >= 0.95): Auto Landscape, BoxFit.contain to fill screen horizontally edge-to-edge
+      final bool isVertical = aspect < 0.95;
 
-      // Auto-orient according to video aspect ratio
-      if (isWide) {
-        _isLandscape = true;
-        await SystemChrome.setPreferredOrientations([
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
-      } else {
+      if (isVertical) {
         _isLandscape = false;
+        _fitMode = BoxFit.cover;
         await SystemChrome.setPreferredOrientations([
           DeviceOrientation.portraitUp,
           DeviceOrientation.portraitDown,
         ]);
+      } else {
+        _isLandscape = true;
+        _fitMode = BoxFit.contain;
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
       }
+      _orientationConfigured = true;
 
       setState(() {
         _isInitialized = true;
@@ -869,6 +913,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   void _videoListener() {
     if (!mounted || !_isInitialized) return;
+
+    // Auto-detect & adapt orientation when video dimensions first become known
+    if (!_orientationConfigured) {
+      final size = _controller.value.size;
+      if (size.width > 0 && size.height > 0) {
+        _orientationConfigured = true;
+        final isVert = (size.width / size.height) < 0.95;
+        if (isVert && _isLandscape) {
+          _isLandscape = false;
+          _fitMode = BoxFit.cover;
+          SystemChrome.setPreferredOrientations([
+            DeviceOrientation.portraitUp,
+            DeviceOrientation.portraitDown,
+          ]);
+        } else if (!isVert && !_isLandscape) {
+          _isLandscape = true;
+          _fitMode = BoxFit.contain;
+          SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+        }
+      }
+    }
 
     // 1. A-B Repeat Loop (MX-G06-003)
     if (_abRepeatA != null && _abRepeatB != null && _controller.value.isPlaying) {

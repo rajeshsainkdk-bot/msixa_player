@@ -1481,7 +1481,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                drama.title,
+                                drama.hindiTitle.isNotEmpty ? drama.hindiTitle : drama.title,
                                 style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
