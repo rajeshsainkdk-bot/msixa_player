@@ -50,13 +50,41 @@ class OttPlayerScreen extends StatefulWidget {
     } catch (_) {}
 
     String finalStreamUrl = streamUrl ?? '';
+    String? companionAudioUrl;
+    String? fallbackUrl;
+    String resolvedQuality = quality;
 
-    // 2. If streamUrl is empty or not direct, resolve direct progressive MP4 stream
+    // 2. If streamUrl is empty or not direct, resolve highest-resolution 1080p/720p stream
     if (finalStreamUrl.isEmpty || (!finalStreamUrl.contains('.m3u8') && !finalStreamUrl.contains('.mp4'))) {
       if (youtubeId != null && youtubeId.isNotEmpty) {
-        final resolved = await ShortsService().resolveStreamUrl(youtubeId, category);
-        if (resolved != null && resolved.isNotEmpty) {
-          finalStreamUrl = resolved;
+        bool dialogShown = false;
+        if (context.mounted) {
+          dialogShown = true;
+          showDialog(
+            context: context,
+            useRootNavigator: true,
+            barrierDismissible: false,
+            builder: (_) => const Center(
+              child: CircularProgressIndicator(color: Color(0xFF00E5FF)),
+            ),
+          );
+        }
+        try {
+          final hdInfo = await ShortsService().resolveBestHdStream(youtubeId, category);
+          finalStreamUrl = hdInfo['videoUrl'] ?? '';
+          final aud = hdInfo['audioUrl'] ?? '';
+          if (aud.isNotEmpty) companionAudioUrl = aud;
+          final fb = hdInfo['fallbackUrl'] ?? '';
+          if (fb.isNotEmpty) fallbackUrl = fb;
+          if ((hdInfo['resolution'] ?? '').isNotEmpty) {
+            resolvedQuality = hdInfo['resolution']!;
+          }
+        } finally {
+          if (dialogShown && context.mounted) {
+            try {
+              Navigator.of(context, rootNavigator: true).pop();
+            } catch (_) {}
+          }
         }
       }
     }
@@ -67,7 +95,7 @@ class OttPlayerScreen extends StatefulWidget {
 
     if (!context.mounted) return;
 
-    // 3. Launch Native VideoPlayerScreen (ExoPlayer with Gesture Controls, 1080p, Subtitles)
+    // 3. Launch Native VideoPlayerScreen (ExoPlayer with Full Screen Fit, Gesture Controls, 1080p, Subtitles)
     final video = VideoItem(
       id: 'ott_${title.hashCode.abs()}',
       title: title,
@@ -75,8 +103,10 @@ class OttPlayerScreen extends StatefulWidget {
       path: finalStreamUrl,
       duration: durationMs,
       size: 0,
-      resolution: quality,
+      resolution: resolvedQuality,
       folder: category,
+      companionAudioUrl: companionAudioUrl,
+      fallbackPath: fallbackUrl,
     );
 
     Navigator.push(

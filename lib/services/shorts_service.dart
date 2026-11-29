@@ -13,6 +13,7 @@ class ShortsService {
   static const MethodChannel _channel = MethodChannel('com.msixa.player/app_share');
   static final YoutubeExplode _ytClient = YoutubeExplode();
   final Map<String, String> _streamCache = {};
+  final Map<String, Map<String, String>> _hdStreamCache = {};
 
   // Rich verified catalog of 30+ real viral YouTube Shorts across all Indian genres
   static final List<ShortVideoItem> _curatedShorts = [
@@ -236,6 +237,85 @@ class ShortsService {
     return _reliableStreamPool[0];
   }
 
+  /// Resolves the highest-quality 1080p/720p stream info (including paired video+audio for true 1080p)
+  Future<Map<String, String>> resolveBestHdStream(String videoId, [String? category]) async {
+    if (_hdStreamCache.containsKey(videoId)) {
+      return _hdStreamCache[videoId]!;
+    }
+
+    if (videoId.startsWith('http://') || videoId.startsWith('https://')) {
+      final map = {'videoUrl': videoId, 'audioUrl': '', 'fallbackUrl': videoId, 'resolution': '1080p HD'};
+      _hdStreamCache[videoId] = map;
+      return map;
+    }
+
+    try {
+      final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
+        const Duration(seconds: 10),
+      );
+
+      final muxedStreams = manifest.muxed.toList()
+        ..sort((a, b) {
+          final resCmp = b.videoResolution.height.compareTo(a.videoResolution.height);
+          if (resCmp != 0) return resCmp;
+          return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+        });
+      final bestMuxed = muxedStreams.isNotEmpty ? muxedStreams.first : null;
+      final muxedUrl = bestMuxed?.url.toString() ?? '';
+      final muxedHeight = bestMuxed?.videoResolution.height ?? 0;
+
+      // If muxed is already >= 720p, prefer direct muxed (0ms sync overhead, crisp HD)
+      // If muxed is lower than 720p (commonly 360p on YouTube), upgrade to true 1080p videoOnly + audioOnly!
+      if (muxedHeight < 720) {
+        final mp4VideoOnly = manifest.videoOnly
+            .where((s) => s.container.name.toLowerCase().contains('mp4') && s.videoResolution.height <= 1080)
+            .toList()
+          ..sort((a, b) {
+            final resCmp = b.videoResolution.height.compareTo(a.videoResolution.height);
+            if (resCmp != 0) return resCmp;
+            return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          });
+
+        final mp4AudioOnly = manifest.audioOnly
+            .where((s) => s.container.name.toLowerCase().contains('mp4') || s.container.name.toLowerCase().contains('m4a'))
+            .toList()
+          ..sort((a, b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
+
+        if (mp4VideoOnly.isNotEmpty && mp4AudioOnly.isNotEmpty && mp4VideoOnly.first.videoResolution.height >= 720) {
+          final bestVid = mp4VideoOnly.first;
+          final bestAud = mp4AudioOnly.first;
+          final res = {
+            'videoUrl': bestVid.url.toString(),
+            'audioUrl': bestAud.url.toString(),
+            'fallbackUrl': muxedUrl.isNotEmpty ? muxedUrl : getFallbackStreamUrl(category, videoId),
+            'resolution': '${bestVid.videoResolution.height}p HD',
+          };
+          _hdStreamCache[videoId] = res;
+          _streamCache[videoId] = bestVid.url.toString();
+          return res;
+        }
+      }
+
+      if (muxedUrl.isNotEmpty) {
+        final res = {
+          'videoUrl': muxedUrl,
+          'audioUrl': '',
+          'fallbackUrl': muxedUrl,
+          'resolution': '${muxedHeight}p HD',
+        };
+        _hdStreamCache[videoId] = res;
+        _streamCache[videoId] = muxedUrl;
+        return res;
+      }
+    } catch (_) {
+      // Fallback below
+    }
+
+    final fallback = getFallbackStreamUrl(category, videoId);
+    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': 'HD'};
+    return map;
+  }
+
   /// Resolves direct .mp4 media stream URL directly with Connection Pooling & fast fallback
   Future<String?> resolveStreamUrl(String videoId, [String? category]) async {
     if (_streamCache.containsKey(videoId)) {
@@ -249,7 +329,7 @@ class ShortsService {
 
     try {
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(seconds: 4),
+        const Duration(seconds: 10),
       );
 
       // Priority 1: Muxed Progressive MP4 Stream (Audio + Video interleaved, 0ms latency in ExoPlayer)

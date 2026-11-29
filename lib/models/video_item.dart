@@ -9,6 +9,8 @@ class VideoItem {
   final String resolution;
   final String folder;
   final int dateAdded;
+  final String? companionAudioUrl;
+  final String? fallbackPath;
 
   VideoItem({
     required this.id,
@@ -20,6 +22,8 @@ class VideoItem {
     this.resolution = 'HD',
     this.folder = 'Videos',
     this.dateAdded = 0,
+    this.companionAudioUrl,
+    this.fallbackPath,
   });
 
   /// Alias for duration in milliseconds
@@ -82,6 +86,8 @@ class VideoItem {
     String? resolution,
     String? folder,
     int? dateAdded,
+    String? companionAudioUrl,
+    String? fallbackPath,
   }) {
     return VideoItem(
       id: id ?? this.id,
@@ -93,6 +99,8 @@ class VideoItem {
       resolution: resolution ?? this.resolution,
       folder: folder ?? this.folder,
       dateAdded: dateAdded ?? this.dateAdded,
+      companionAudioUrl: companionAudioUrl ?? this.companionAudioUrl,
+      fallbackPath: fallbackPath ?? this.fallbackPath,
     );
   }
 }

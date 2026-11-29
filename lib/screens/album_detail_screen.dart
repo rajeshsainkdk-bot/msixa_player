@@ -4,13 +4,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/album.dart';
 import '../models/song.dart';
 import '../providers/player_provider.dart';
+import '../services/jiosaavn_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/song_list_tile.dart';
 import '../widgets/song_thumbnail_widget.dart';
 import '../widgets/mini_player.dart';
 import '../services/language_service.dart';
 
-class AlbumDetailScreen extends StatelessWidget {
+class AlbumDetailScreen extends StatefulWidget {
   final Album album;
 
   const AlbumDetailScreen({
@@ -19,9 +20,51 @@ class AlbumDetailScreen extends StatelessWidget {
   }) : super(key: key);
 
   @override
+  State<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
+}
+
+class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
+  late List<Song> _songs;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _songs = List.from(widget.album.songs);
+    if (_songs.isEmpty && widget.album.id.startsWith('saavn_alb_')) {
+      _loadOnlineAlbumTracks();
+    }
+  }
+
+  Future<void> _loadOnlineAlbumTracks() async {
+    setState(() => _isLoading = true);
+    final loaded = await JioSaavnService().getAlbumSongs(
+      widget.album.id,
+      albumTitle: widget.album.title,
+    );
+    if (mounted) {
+      setState(() {
+        _songs = loaded;
+        _isLoading = false;
+      });
+    }
+  }
+
+  String _formatDuration(List<Song> songs) {
+    if (songs.isEmpty) return widget.album.formattedTotalDuration;
+    final totalSec = songs.fold(0, (sum, s) => sum + s.duration);
+    final minutes = totalSec ~/ 60;
+    if (minutes >= 60) {
+      return '${minutes ~/ 60}h ${minutes % 60}m';
+    }
+    return '$minutes mins';
+  }
+
+  @override
   Widget build(BuildContext context) {
     final provider = Provider.of<PlayerProvider>(context);
     final lang = LanguageService();
+    final album = widget.album;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -81,13 +124,20 @@ class AlbumDetailScreen extends StatelessWidget {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(20),
-                            child: album.songs.isNotEmpty
+                            child: _songs.isNotEmpty
                                 ? SongThumbnailWidget(
-                                    song: album.songs.first,
+                                    song: _songs.first,
                                     size: 140,
                                     borderRadius: 20,
                                   )
-                                : Container(color: const Color(0xFF131A2A)),
+                                : (album.coverUrl.startsWith('http')
+                                    ? CachedNetworkImage(
+                                        imageUrl: album.coverUrl,
+                                        fit: BoxFit.cover,
+                                        placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
+                                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
+                                      )
+                                    : Container(color: const Color(0xFF131A2A))),
                           ),
                         ),
                       ),
@@ -134,17 +184,21 @@ class AlbumDetailScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text(
-                        album.artist,
-                        style: const TextStyle(
-                          color: AppColors.accentCyan,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          album.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.accentCyan,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '• ${album.songCount} ${lang.isHindi ? "गाने" : "Tracks"} • ${album.formattedTotalDuration}',
+                        '• ${_songs.isNotEmpty ? _songs.length : album.songCount} ${lang.isHindi ? "गाने" : "Tracks"} • ${_formatDuration(_songs)}',
                         style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
@@ -168,11 +222,11 @@ class AlbumDetailScreen extends StatelessWidget {
                             lang.isHindi ? 'एल्बम चलाएं' : 'Play Album',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                          onPressed: () {
-                            if (album.songs.isNotEmpty) {
-                              provider.playSong(album.songs.first, queueContext: album.songs);
-                            }
-                          },
+                          onPressed: _songs.isEmpty
+                              ? null
+                              : () {
+                                  provider.playSong(_songs.first, queueContext: _songs, searchQuery: album.title);
+                                },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -187,12 +241,12 @@ class AlbumDetailScreen extends StatelessWidget {
                         ),
                         icon: const Icon(Icons.shuffle_rounded, color: AppColors.accentCyan, size: 20),
                         tooltip: 'Shuffle',
-                        onPressed: () {
-                          if (album.songs.isNotEmpty) {
-                            final shuffled = List<Song>.from(album.songs)..shuffle();
-                            provider.playSong(shuffled.first, queueContext: shuffled);
-                          }
-                        },
+                        onPressed: _songs.isEmpty
+                            ? null
+                            : () {
+                                final shuffled = List<Song>.from(_songs)..shuffle();
+                                provider.playSong(shuffled.first, queueContext: shuffled, searchQuery: album.title);
+                              },
                       ),
                     ],
                   ),
@@ -211,25 +265,45 @@ class AlbumDetailScreen extends StatelessWidget {
             ),
           ),
 
-          // Tracklist
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final song = album.songs[index];
-                  final isCurrent = provider.currentSong?.id == song.id;
+          if (_isLoading)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(36),
+                child: Center(child: CircularProgressIndicator(color: AppColors.accentCyan)),
+              ),
+            )
+          else if (_songs.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Center(
+                  child: Text(
+                    lang.isHindi ? 'एल्बम में कोई गाना उपलब्ध नहीं' : 'No tracks available in this album',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                ),
+              ),
+            )
+          else
+            // Tracklist
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final song = _songs[index];
+                    final isCurrent = provider.currentSong?.id == song.id;
 
-                  return SongListTile(
-                    song: song,
-                    isCurrent: isCurrent,
-                    onTap: () => provider.playSong(song, queueContext: album.songs),
-                  );
-                },
-                childCount: album.songs.length,
+                    return SongListTile(
+                      song: song,
+                      isCurrent: isCurrent,
+                      onTap: () => provider.playSong(song, queueContext: _songs, searchQuery: album.title),
+                    );
+                  },
+                  childCount: _songs.length,
+                ),
               ),
             ),
-          ),
 
           const SliverToBoxAdapter(
             child: SizedBox(height: 120),
@@ -239,4 +313,3 @@ class AlbumDetailScreen extends StatelessWidget {
     );
   }
 }
-

@@ -755,7 +755,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
 
       _controller.addListener(_videoListener);
-      await _controller.setVolume(_isMuted ? 0.0 : _volume);
+
+      // Start companion HD audio track if playing a 1080p DASH video-only stream
+      if (_currentVideo.companionAudioUrl != null && _currentVideo.companionAudioUrl!.isNotEmpty) {
+        try {
+          final ok = await _channel.invokeMethod<bool>('playSyncAudio', {
+            'path': _currentVideo.companionAudioUrl!,
+            'positionMs': 0,
+            'volume': _isMuted ? 0.0 : _volume,
+          });
+          if (ok == true) {
+            _isSyncAudioPlaying = true;
+            await _controller.setVolume(0.0);
+          }
+        } catch (_) {
+          // If 1080p companion audio fails, fallback seamlessly to muxed HD stream
+          if (_currentVideo.fallbackPath != null && _currentVideo.fallbackPath!.isNotEmpty) {
+            try {
+              await _controller.dispose();
+            } catch (_) {}
+            _currentVideo = _currentVideo.copyWith(path: _currentVideo.fallbackPath, companionAudioUrl: '');
+            _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
+            await _controller.initialize();
+            _controller.addListener(_videoListener);
+            await _controller.setVolume(_isMuted ? 0.0 : _volume);
+          }
+        }
+      } else {
+        await _controller.setVolume(_isMuted ? 0.0 : _volume);
+      }
+
       await _controller.setPlaybackSpeed(_playbackSpeed);
       await _controller.setLooping(_repeatMode == 'one');
       await _controller.play();
@@ -782,7 +811,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       } catch (_) {}
 
       final videoSize = _controller.value.size;
-      final bool isWide = videoSize.width > videoSize.height;
+      final bool isWide = (videoSize.width == 0 || videoSize.height == 0)
+          ? _currentVideo.path.startsWith('http')
+          : videoSize.width >= videoSize.height;
+
+      // Default widescreen OTT/entertainment videos to full-screen fit (no small black-bar box)
+      if (_currentVideo.path.startsWith('http') && isWide) {
+        _fitMode = BoxFit.cover;
+      }
 
       // Auto-orient according to video aspect ratio
       if (isWide) {
@@ -3287,34 +3323,49 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       body: Stack(
         alignment: Alignment.center,
         children: [
-          // 1. VIDEO SURFACE WITH PINCH-TO-ZOOM & PAN (MX Player Zoom In / Zoom Out)
+          // 1. VIDEO SURFACE WITH PINCH-TO-ZOOM & PAN (Full Screen Fit + MX Player Zoom)
           if (_isInitialized)
-            Center(
+            Positioned.fill(
               child: ClipRect(
                 child: Transform(
                   alignment: Alignment.center,
                   transform: Matrix4.identity()
                     ..translate(_panOffset.dx, _panOffset.dy)
                     ..scale(_zoomScale),
-                  child: AspectRatio(
-                    aspectRatio: _customAspectRatio ??
-                        (_controller.value.aspectRatio > 0
-                            ? _controller.value.aspectRatio
-                            : 16 / 9),
-                    child: FittedBox(
-                      fit: _fitMode,
-                      child: SizedBox(
-                        width: _controller.value.size.width > 0 ? _controller.value.size.width : 1280,
-                        height: _controller.value.size.height > 0 ? _controller.value.size.height : 720,
-                        child: _isAiClarityActive
-                            ? ColorFiltered(
-                                colorFilter: const ColorFilter.matrix(_aiClarityMatrix),
-                                child: VideoPlayer(_controller),
-                              )
-                            : VideoPlayer(_controller),
-                      ),
-                    ),
-                  ),
+                  child: _customAspectRatio != null
+                      ? Center(
+                          child: AspectRatio(
+                            aspectRatio: _customAspectRatio!,
+                            child: FittedBox(
+                              fit: BoxFit.fill,
+                              child: SizedBox(
+                                width: _controller.value.size.width > 0 ? _controller.value.size.width : 1280,
+                                height: _controller.value.size.height > 0 ? _controller.value.size.height : 720,
+                                child: _isAiClarityActive
+                                    ? ColorFiltered(
+                                        colorFilter: const ColorFilter.matrix(_aiClarityMatrix),
+                                        child: VideoPlayer(_controller),
+                                      )
+                                    : VideoPlayer(_controller),
+                              ),
+                            ),
+                          ),
+                        )
+                      : SizedBox.expand(
+                          child: FittedBox(
+                            fit: _fitMode,
+                            child: SizedBox(
+                              width: _controller.value.size.width > 0 ? _controller.value.size.width : 1280,
+                              height: _controller.value.size.height > 0 ? _controller.value.size.height : 720,
+                              child: _isAiClarityActive
+                                  ? ColorFiltered(
+                                      colorFilter: const ColorFilter.matrix(_aiClarityMatrix),
+                                      child: VideoPlayer(_controller),
+                                    )
+                                  : VideoPlayer(_controller),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             )

@@ -8,6 +8,7 @@ import '../services/language_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/song_list_tile.dart';
 import '../widgets/mini_player.dart';
+import '../widgets/search_results_unified_widget.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({Key? key}) : super(key: key);
@@ -314,35 +315,12 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final query = _searchController.text.trim();
-    final results = provider.onlineSearchResults;
 
-    // If query was typed and has results
+    // If query was typed, show Unified Search Results (Albums + YouTube MP3 + 320k Songs)
     if (query.isNotEmpty) {
-      if (results.isEmpty) {
-        return Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.search_off_rounded, size: 56, color: AppColors.textMuted),
-              const SizedBox(height: 12),
-              Text(
-                'No online tracks found for "$query"',
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-        );
-      }
-
-      return ListView.builder(
-        padding: const EdgeInsets.only(bottom: 120),
-        itemCount: results.length,
-        itemBuilder: (context, index) {
-          final song = results[index];
-          final isCurrent = provider.currentSong?.id == song.id;
-
-          return _buildOnlineSongTile(context, song, isCurrent, provider, results);
-        },
+      return SearchResultsUnifiedWidget(
+        query: query,
+        isOnline: true,
       );
     }
 
@@ -538,59 +516,33 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildLocalLibraryView(BuildContext context, PlayerProvider provider, LanguageService lang) {
-    if (provider.isSearching) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.accentCyan));
-    }
-
-    if (provider.searchResults.isEmpty && _searchController.text.isNotEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(Icons.search_off_rounded, size: 56, color: AppColors.textMuted),
-            SizedBox(height: 12),
-            Text('No matching tracks in your local library', style: TextStyle(color: AppColors.textSecondary)),
-          ],
-        ),
+    final query = _searchController.text.trim();
+    if (query.isNotEmpty) {
+      return SearchResultsUnifiedWidget(
+        query: query,
+        isOnline: false,
       );
     }
 
-    if (provider.searchResults.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(Icons.folder_open_rounded, size: 56, color: AppColors.accentCyan),
-            SizedBox(height: 16),
-            Text(
-              'Search Your Library & Folders',
-              style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Search across your device MP3 files, playlists, and uploaded admin tracks.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 120),
-      itemCount: provider.searchResults.length,
-      itemBuilder: (context, index) {
-        final song = provider.searchResults[index];
-        final isCurrent = provider.currentSong?.id == song.id;
-
-        return SongListTile(
-          song: song,
-          isCurrent: isCurrent,
-          onTap: () => provider.playSong(song, queueContext: provider.searchResults),
-        );
-      },
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: const [
+          Icon(Icons.folder_open_rounded, size: 56, color: AppColors.accentCyan),
+          SizedBox(height: 16),
+          Text(
+            'Search Your Library & Folders',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'Search across your device MP3 files, playlists, and uploaded admin tracks.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          ),
+        ],
+      ),
     );
   }
 }

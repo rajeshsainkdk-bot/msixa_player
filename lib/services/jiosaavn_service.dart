@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
+import '../models/album.dart';
 
 /// JioSaavn Online Music Streaming Service for Msixa Player
 /// Features:
@@ -70,6 +71,73 @@ class JioSaavnService {
     return List.filled(encryptedList.length, '');
   }
 
+  /// Shared helper to decrypt and map raw JioSaavn song items into Song models
+  Future<List<Song>> _parseSaavnSongItems(
+    List rawList, {
+    String? defaultGenre,
+    String subCategory = 'Online Streaming',
+    String defaultAlbum = 'Single',
+    int limit = 50,
+  }) async {
+    if (rawList.isEmpty) return [];
+
+    final List<String> encryptedUrls = [];
+    for (final item in rawList) {
+      final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
+      final enc = (moreInfo['encrypted_media_url'] as String? ?? '').trim();
+      encryptedUrls.add(enc);
+    }
+
+    final decryptedLinks = await decryptUrlsBatch(encryptedUrls);
+    final List<Song> songs = [];
+
+    for (int i = 0; i < rawList.length && songs.length < limit; i++) {
+      final item = rawList[i];
+      final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
+
+      final id = item['id']?.toString() ?? 'saavn_${DateTime.now().millisecondsSinceEpoch}_$i';
+      final title = _cleanHtml(item['title']?.toString() ?? 'Unknown Song');
+
+      String artist = 'Various Artists';
+      final artistMap = moreInfo['artistMap'] as Map<String, dynamic>? ?? {};
+      final primary = artistMap['primary_artists'] as List? ?? [];
+      if (primary.isNotEmpty) {
+        final names = primary.map((p) => (p['name'] ?? '').toString()).where((n) => n.isNotEmpty).toList();
+        if (names.isNotEmpty) artist = names.join(', ');
+      } else if (item['subtitle'] != null && item['subtitle'].toString().isNotEmpty) {
+        artist = _cleanHtml(item['subtitle'].toString());
+      }
+
+      final album = _cleanHtml(moreInfo['album']?.toString() ?? defaultAlbum);
+      final durationSec = int.tryParse(moreInfo['duration']?.toString() ?? '240') ?? 240;
+      final coverUrl = _upgradeArtwork(item['image']?.toString());
+      final streamUrl = i < decryptedLinks.length && decryptedLinks[i].isNotEmpty
+          ? decryptedLinks[i]
+          : (moreInfo['vlink']?.toString() ?? '');
+
+      if (streamUrl.isEmpty) continue;
+
+      final genre = defaultGenre ?? (item['language']?.toString() ?? 'Bollywood').capitalizeFirst();
+
+      songs.add(Song(
+        id: 'saavn_$id',
+        title: title,
+        artist: artist,
+        album: album,
+        duration: durationSec,
+        streamUrl: streamUrl,
+        coverUrl: coverUrl,
+        genre: genre,
+        subCategory: subCategory,
+        source: 'Ultra HD 320kbps',
+        isFavorite: false,
+        status: 'approved',
+      ));
+    }
+
+    return songs;
+  }
+
   /// Search songs across the entire JioSaavn catalog
   Future<List<Song>> searchSongs(String query, {int limit = 30, int page = 1}) async {
     final cleanQuery = query.trim();
@@ -91,69 +159,94 @@ class JioSaavnService {
 
       final Map<String, dynamic> data = jsonDecode(resp.body);
       final List results = data['results'] as List? ?? [];
-      if (results.isEmpty) return [];
+      return await _parseSaavnSongItems(results, limit: limit);
+    } catch (e) {
+      debugPrint('JioSaavn searchSongs error: $e');
+      return [];
+    }
+  }
 
-      // Collect all encrypted media URLs for batch decryption
-      final List<String> encryptedUrls = [];
+  /// Search full albums across JioSaavn
+  Future<List<Album>> searchAlbums(String query, {int limit = 15}) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return [];
+
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl?__call=search.getAlbumResults&q=${Uri.encodeComponent(cleanQuery)}&_format=json&_marker=0&api_version=4&ctx=android&n=$limit&p=1',
+      );
+
+      final resp = await http.get(uri, headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
+        'Accept': 'application/json',
+      }).timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200 || resp.body.trim().isEmpty) return [];
+
+      final Map<String, dynamic> data = jsonDecode(resp.body);
+      final List results = data['results'] as List? ?? [];
+      final List<Album> albums = [];
+
       for (final item in results) {
         final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
-        final enc = (moreInfo['encrypted_media_url'] as String? ?? '').trim();
-        encryptedUrls.add(enc);
-      }
+        final id = item['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
 
-      // Batch decrypt all stream links in 1 ms
-      final decryptedLinks = await decryptUrlsBatch(encryptedUrls);
-
-      final List<Song> songList = [];
-      for (int i = 0; i < results.length; i++) {
-        final item = results[i];
-        final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
-
-        final id = item['id']?.toString() ?? 'saavn_${DateTime.now().millisecondsSinceEpoch}_$i';
-        final rawTitle = item['title']?.toString() ?? 'Unknown Song';
-        final title = _cleanHtml(rawTitle);
-
-        // Extract Artists
-        String artist = 'Various Artists';
-        final artistMap = moreInfo['artistMap'] as Map<String, dynamic>? ?? {};
-        final primary = artistMap['primary_artists'] as List? ?? [];
-        if (primary.isNotEmpty) {
-          final names = primary.map((p) => (p['name'] ?? '').toString()).where((n) => n.isNotEmpty).toList();
-          if (names.isNotEmpty) artist = names.join(', ');
-        } else if (item['subtitle'] != null && item['subtitle'].toString().isNotEmpty) {
-          artist = _cleanHtml(item['subtitle'].toString());
-        }
-
-        final album = _cleanHtml(moreInfo['album']?.toString() ?? 'Single');
-        final durationSec = int.tryParse(moreInfo['duration']?.toString() ?? '240') ?? 240;
+        final title = _cleanHtml(item['title']?.toString() ?? 'Album');
+        final music = _cleanHtml((moreInfo['music'] ?? item['subtitle'] ?? 'Various Artists').toString());
+        final artist = music.isNotEmpty ? music : 'Various Artists';
+        final count = int.tryParse((moreInfo['song_count'] ?? '0').toString()) ?? 0;
+        final year = item['year']?.toString();
+        final lang = (item['language']?.toString() ?? 'Hindi').capitalizeFirst();
         final coverUrl = _upgradeArtwork(item['image']?.toString());
-        final streamUrl = i < decryptedLinks.length && decryptedLinks[i].isNotEmpty
-            ? decryptedLinks[i]
-            : (moreInfo['vlink']?.toString() ?? '');
 
-        if (streamUrl.isEmpty) continue; // Skip items without valid stream
-
-        final lang = (item['language']?.toString() ?? 'Bollywood').capitalizeFirst();
-
-        songList.add(Song(
-          id: 'saavn_$id',
+        albums.add(Album(
+          id: 'saavn_alb_$id',
           title: title,
           artist: artist,
-          album: album,
-          duration: durationSec,
-          streamUrl: streamUrl,
-          coverUrl: coverUrl,
+          songCount: count > 0 ? count : 1,
+          songs: const [],
           genre: lang,
-          subCategory: 'Online Streaming',
-          source: 'Ultra HD 320kbps',
-          isFavorite: false,
-          status: 'approved',
+          coverUrl: coverUrl,
+          year: year,
         ));
       }
 
-      return songList;
+      return albums;
     } catch (e) {
-      debugPrint('JioSaavn searchSongs error: $e');
+      debugPrint('JioSaavn searchAlbums error: $e');
+      return [];
+    }
+  }
+
+  /// Fetch all official songs inside an online album by its JioSaavn album ID
+  Future<List<Song>> getAlbumSongs(String albumId, {String? albumTitle}) async {
+    final cleanId = albumId.replaceFirst('saavn_alb_', '').trim();
+    if (cleanId.isEmpty) return [];
+
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl?__call=content.getAlbumDetails&albumid=$cleanId&_format=json&_marker=0&api_version=4&ctx=android',
+      );
+
+      final resp = await http.get(uri, headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
+        'Accept': 'application/json',
+      }).timeout(const Duration(seconds: 10));
+
+      if (resp.statusCode != 200 || resp.body.trim().isEmpty) return [];
+
+      final Map<String, dynamic> data = jsonDecode(resp.body);
+      final List list = data['list'] as List? ?? [];
+      final title = albumTitle ?? _cleanHtml(data['title']?.toString() ?? 'Album');
+      return await _parseSaavnSongItems(
+        list,
+        subCategory: 'Album • $title',
+        defaultAlbum: title,
+        limit: 100,
+      );
+    } catch (e) {
+      debugPrint('JioSaavn getAlbumSongs error: $e');
       return [];
     }
   }
@@ -182,61 +275,13 @@ class JioSaavnService {
 
       final Map<String, dynamic> data = jsonDecode(resp.body);
       final List list = data['list'] as List? ?? [];
-      if (list.isEmpty) return [];
-
-      final List<String> encryptedUrls = [];
-      for (final item in list) {
-        final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
-        final enc = (moreInfo['encrypted_media_url'] as String? ?? '').trim();
-        encryptedUrls.add(enc);
-      }
-
-      final decryptedLinks = await decryptUrlsBatch(encryptedUrls);
-      final List<Song> songs = [];
-
-      for (int i = 0; i < list.length && songs.length < limit; i++) {
-        final item = list[i];
-        final moreInfo = item['more_info'] as Map<String, dynamic>? ?? {};
-
-        final id = item['id']?.toString() ?? 'pl_${listId}_$i';
-        final title = _cleanHtml(item['title']?.toString() ?? 'Track');
-
-        String artist = 'Various Artists';
-        final artistMap = moreInfo['artistMap'] as Map<String, dynamic>? ?? {};
-        final primary = artistMap['primary_artists'] as List? ?? [];
-        if (primary.isNotEmpty) {
-          final names = primary.map((p) => (p['name'] ?? '').toString()).where((n) => n.isNotEmpty).toList();
-          if (names.isNotEmpty) artist = names.join(', ');
-        } else if (item['subtitle'] != null && item['subtitle'].toString().isNotEmpty) {
-          artist = _cleanHtml(item['subtitle'].toString());
-        }
-
-        final album = _cleanHtml(moreInfo['album']?.toString() ?? defaultAlbum);
-        final durationSec = int.tryParse(moreInfo['duration']?.toString() ?? '240') ?? 240;
-        final coverUrl = _upgradeArtwork(item['image']?.toString());
-        final streamUrl = i < decryptedLinks.length && decryptedLinks[i].isNotEmpty
-            ? decryptedLinks[i]
-            : (moreInfo['vlink']?.toString() ?? '');
-
-        if (streamUrl.isEmpty) continue;
-
-        songs.add(Song(
-          id: 'saavn_$id',
-          title: title,
-          artist: artist,
-          album: album,
-          duration: durationSec,
-          streamUrl: streamUrl,
-          coverUrl: coverUrl,
-          genre: genre,
-          subCategory: subCategory,
-          source: 'Ultra HD 320kbps',
-          isFavorite: false,
-          status: 'approved',
-        ));
-      }
-
-      return songs;
+      return await _parseSaavnSongItems(
+        list,
+        defaultGenre: genre,
+        subCategory: subCategory,
+        defaultAlbum: defaultAlbum,
+        limit: limit,
+      );
     } catch (e) {
       debugPrint('Online getPlaylistSongs error: $e');
       return [];

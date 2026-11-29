@@ -13,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../widgets/genre_card.dart';
 import '../widgets/song_list_tile.dart';
 import '../widgets/song_thumbnail_widget.dart';
+import '../widgets/search_results_unified_widget.dart';
 import '../services/language_service.dart';
 import '../services/update_service.dart';
 import '../services/jiosaavn_service.dart';
@@ -590,6 +591,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 _buildQuickAccessGrid(context, provider, lang),
 
                 // ==========================================
+                // ✨ SECTION: RECOMMENDED FOR YOU (Category, Album & Search Based)
+                // ==========================================
+                if (provider.recommendedSongs.isNotEmpty)
+                  _buildOnlineSection(
+                    context: context,
+                    title: provider.recommendedSeedLabel.isNotEmpty
+                        ? 'Recommended • ${provider.recommendedSeedLabel}'
+                        : 'Recommended For You',
+                    hindiTitle: provider.recommendedSeedLabel.isNotEmpty
+                        ? 'आपके लिए सुझाव • ${provider.recommendedSeedLabel}'
+                        : 'आपके सर्च के अनुसार सुझाव',
+                    icon: Icons.auto_awesome_rounded,
+                    iconColor: const Color(0xFFA855F7),
+                    songs: provider.recommendedSongs,
+                    provider: provider,
+                    lang: lang,
+                  ),
+
+                // ==========================================
                 // 🕒 SECTION: RECENTLY PLAYED SHELF (जब गाने सुने गए हों)
                 // ==========================================
                 if (provider.recentlyPlayed.isNotEmpty)
@@ -638,6 +658,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 // 🎤 SECTION 2: POPULAR ARTISTS (Circle Avatars)
                 // ==========================================
                 _buildTopArtistsSection(context, lang),
+
+                // ==========================================
+                // 💿 POPULAR ALBUMS CAROUSEL
+                // ==========================================
+                _buildAlbumsCarousel(context, provider, lang),
 
                 // ==========================================
                 // 🎨 SECTION 3: BROWSE ALL GENRES & MOODS (Category Cards)
@@ -1037,8 +1062,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildLiveSearchResultsView(BuildContext context, PlayerProvider provider, LanguageService lang) {
     final isOnline = _searchScope == 0;
-    final results = isOnline ? provider.onlineSearchResults : provider.searchResults;
-    final isLoading = isOnline && provider.isSearchingOnline;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -1074,93 +1097,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
-          // Header with results count and Play All
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${lang.isHindi ? (isOnline ? "ऑनलाइन खोज परिणाम" : "लाइब्रेरी खोज परिणाम") : (isOnline ? "Online Search Results" : "Library Search Results")} (${results.length})',
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              if (results.isNotEmpty)
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accentCyan,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    minimumSize: Size.zero,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: Text(
-                    lang.isHindi ? 'सभी चलाएं' : 'Play All',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                  ),
-                  onPressed: () => provider.playSong(results.first, queueContext: results),
-                ),
-            ],
+          SearchResultsUnifiedWidget(
+            query: _activeSearchQuery.trim(),
+            isOnline: isOnline,
+            shrinkWrap: true,
           ),
-          const SizedBox(height: 10),
-
-          // Search Results List
-          if (isLoading)
-            const SizedBox(
-              height: 200,
-              child: Center(child: CircularProgressIndicator(color: AppColors.accentCyan)),
-            )
-          else if (results.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(32),
-              alignment: Alignment.center,
-              child: Column(
-                children: [
-                  Icon(isOnline ? Icons.music_off_rounded : Icons.folder_off_rounded, size: 48, color: Colors.white30),
-                  const SizedBox(height: 12),
-                  Text(
-                    lang.isHindi ? 'कोई गाना नहीं मिला' : 'No songs found for "$_activeSearchQuery"',
-                    style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    lang.isHindi ? 'कृपया दूसरा नाम या गायक खोजें' : 'Try searching another song or artist name',
-                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                  ),
-                  if (!isOnline) ...[
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accentGreen,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      icon: const Icon(Icons.sd_storage_rounded, size: 16),
-                      label: Text(lang.isHindi ? 'फ़ोन स्टोरेज स्कैन करें' : 'Scan Device Audio'),
-                      onPressed: () => provider.scanDeviceSongs(),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: results.length,
-              itemBuilder: (context, index) {
-                final song = results[index];
-                final isCurrent = provider.currentSong?.id == song.id;
-                final playCount = provider.getPlayCount(song.id);
-
-                return SongListTile(
-                  song: song,
-                  isCurrent: isCurrent,
-                  rank: index + 1,
-                  playCount: playCount,
-                  onTap: () => provider.playSong(song, queueContext: results),
-                );
-              },
-            ),
         ],
       ),
     );

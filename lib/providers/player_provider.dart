@@ -16,6 +16,7 @@ import '../services/cloud_backend_service.dart';
 import '../services/ai_music_service.dart';
 import '../services/song_artwork_resolver.dart';
 import '../services/jiosaavn_service.dart';
+import '../services/youtube_music_service.dart';
 import '../services/feedback_service.dart';
 
 class PlayerProvider extends ChangeNotifier {
@@ -24,6 +25,7 @@ class PlayerProvider extends ChangeNotifier {
   final StorageService _storageService = StorageService();
   final DeviceAudioService _deviceAudioService = DeviceAudioService();
   final JioSaavnService _saavnService = JioSaavnService();
+  final YouTubeMusicService _ytMusicService = YouTubeMusicService();
 
   // State collections
   List<Song> _trendingSongs = [];
@@ -37,6 +39,12 @@ class PlayerProvider extends ChangeNotifier {
 
   // Online Streaming State (Ultra HD 320kbps)
   List<Song> _onlineSearchResults = [];
+  List<Album> _onlineAlbumSearchResults = [];
+  List<Song> _youtubeSearchResults = [];
+  List<Album> _localAlbumSearchResults = [];
+  List<Song> _recommendedSongs = [];
+  List<String> _recentSearchQueries = [];
+  String _recommendedSeedLabel = '';
   bool _isSearchingOnline = false;
   List<Song> _onlineTrendingSongs = [];
   List<Song> _onlineGlobalSongs = [];
@@ -105,6 +113,12 @@ class PlayerProvider extends ChangeNotifier {
   List<Playlist> get customPlaylists => _customPlaylists;
   List<Song> get deviceSongs => _deviceSongs;
   List<Song> get onlineSearchResults => _onlineSearchResults;
+  List<Album> get onlineAlbumSearchResults => _onlineAlbumSearchResults;
+  List<Song> get youtubeSearchResults => _youtubeSearchResults;
+  List<Album> get localAlbumSearchResults => _localAlbumSearchResults;
+  List<Song> get recommendedSongs => _recommendedSongs;
+  List<String> get recentSearchQueries => _recentSearchQueries;
+  String get recommendedSeedLabel => _recommendedSeedLabel;
   bool get isSearchingOnline => _isSearchingOnline;
   List<Song> get onlineTrendingSongs => _onlineTrendingSongs;
   List<Song> get onlineGlobalSongs => _onlineGlobalSongs;
@@ -247,6 +261,13 @@ class PlayerProvider extends ChangeNotifier {
       });
     }
 
+    // Load recent search history & build initial personalized recommendations
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _recentSearchQueries = prefs.getStringList('msixa_recent_searches') ?? [];
+    } catch (_) {}
+    _rebuildRecommendations();
+
     // Notify listeners once with fully initialized cached data for a smooth, single-pass render
     notifyListeners();
 
@@ -331,19 +352,73 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   // Playback Controls
-  Future<void> playSong(Song song, {List<Song>? queueContext}) async {
-    if (queueContext != null) {
-      final index = queueContext.indexWhere((s) => s.id == song.id);
-      await _audioService.setQueue(queueContext, initialIndex: index != -1 ? index : 0);
-    } else {
-      await _audioService.playSong(song);
+  Future<void> playSong(Song song, {List<Song>? queueContext, String? searchQuery}) async {
+    Song resolvedSong = song;
+
+    // Resolve instant MP3 audio stream if playing a YouTube search track
+    if (song.id.startsWith('yt_') && song.streamUrl.isEmpty) {
+      final url = await _ytMusicService.resolveAudioStreamUrl(song.id);
+      if (url == null || url.isEmpty) {
+        return;
+      }
+      resolvedSong = song.copyWith(streamUrl: url);
     }
 
-    _playCounts[song.id] = (_playCounts[song.id] ?? 0) + 1;
-    _storageService.incrementPlayCount(song.id);
-    CloudBackendService().recordSongPlay(song);
-    _addToRecentlyPlayed(song);
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      await _recordSearchQuery(searchQuery.trim());
+    }
+
+    // Build smart playback queue: requested context (valid playable tracks) + same album + category recommendations
+    final List<Song> smartQueue = [];
+    final Set<String> seenIds = {};
+
+    if (queueContext != null && queueContext.isNotEmpty) {
+      for (final s in queueContext) {
+        final item = (s.id == resolvedSong.id) ? resolvedSong : s;
+        if (item.streamUrl.isNotEmpty && seenIds.add(item.id)) {
+          smartQueue.add(item);
+        }
+      }
+    }
+
+    if (!seenIds.contains(resolvedSong.id)) {
+      smartQueue.insert(0, resolvedSong);
+      seenIds.add(resolvedSong.id);
+    }
+
+    // Append related album & category recommendations after current queue
+    final related = _buildRelatedSongsFor(resolvedSong);
+    for (final rec in related) {
+      if (rec.streamUrl.isNotEmpty && seenIds.add(rec.id)) {
+        smartQueue.add(rec);
+        if (smartQueue.length >= 45) break;
+      }
+    }
+
+    final index = smartQueue.indexWhere((s) => s.id == resolvedSong.id);
+    await _audioService.setQueue(smartQueue, initialIndex: index != -1 ? index : 0);
+
+    _playCounts[resolvedSong.id] = (_playCounts[resolvedSong.id] ?? 0) + 1;
+    _storageService.incrementPlayCount(resolvedSong.id);
+    CloudBackendService().recordSongPlay(resolvedSong);
+    _addToRecentlyPlayed(resolvedSong);
+    _rebuildRecommendations(seedSong: resolvedSong);
     notifyListeners();
+  }
+
+  /// Download & convert a YouTube search song to offline MP3/M4A audio and add to Device Songs
+  Future<Song?> downloadYouTubeMp3(
+    Song ytSong, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final saved = await _ytMusicService.convertAndSaveMp3(ytSong, onProgress: onProgress);
+    if (saved != null) {
+      _deviceSongs.removeWhere((s) => s.id == saved.id);
+      _deviceSongs.insert(0, saved);
+      _cachedAlbums = AiMusicService().extractAlbums([..._trendingSongs, ..._deviceSongs]);
+      notifyListeners();
+    }
+    return saved;
   }
 
   Future<void> togglePlayPause() async {
@@ -545,10 +620,11 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  // Search & Filtering
+  // Search & Filtering (Songs + Albums + Recommendations)
   Future<void> search(String query) async {
     if (query.trim().isEmpty) {
       _searchResults = [];
+      _localAlbumSearchResults = [];
       _isSearching = false;
       notifyListeners();
       return;
@@ -568,15 +644,26 @@ class PlayerProvider extends ChangeNotifier {
 
     _searchResults = [...catalogResults, ...deviceResults];
     _syncFavoritesFlag(_searchResults);
+
+    final allLocalAlbums = AiMusicService().extractAlbums([..._trendingSongs, ..._deviceSongs]);
+    _localAlbumSearchResults = allLocalAlbums.where((a) =>
+        a.title.toLowerCase().contains(lower) ||
+        a.artist.toLowerCase().contains(lower) ||
+        a.genre.toLowerCase().contains(lower)).toList();
+
+    await _recordSearchQuery(query.trim());
+    _rebuildRecommendations();
     _isSearching = false;
     notifyListeners();
   }
 
-  /// Live Search on JioSaavn database with millions of online streaming songs
+  /// Live Search on JioSaavn (Songs + Albums) & YouTube (Instant MP3 Songs) in parallel
   Future<void> searchOnline(String query) async {
     final clean = query.trim();
     if (clean.isEmpty) {
       _onlineSearchResults = [];
+      _onlineAlbumSearchResults = [];
+      _youtubeSearchResults = [];
       _isSearchingOnline = false;
       notifyListeners();
       return;
@@ -586,15 +673,151 @@ class PlayerProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _onlineSearchResults = await _saavnService.searchSongs(clean);
+      final results = await Future.wait([
+        _saavnService.searchSongs(clean),
+        _saavnService.searchAlbums(clean),
+        _ytMusicService.searchSongs(clean),
+      ]);
+      _onlineSearchResults = results[0] as List<Song>;
+      _onlineAlbumSearchResults = results[1] as List<Album>;
+      _youtubeSearchResults = results[2] as List<Song>;
       _syncFavoritesFlag(_onlineSearchResults);
+      await _recordSearchQuery(clean);
+      _rebuildRecommendations();
     } catch (e) {
-      debugPrint('Error searching online JioSaavn: $e');
+      debugPrint('Error searching online music: $e');
       _onlineSearchResults = [];
+      _onlineAlbumSearchResults = [];
+      _youtubeSearchResults = [];
     }
 
     _isSearchingOnline = false;
     notifyListeners();
+  }
+
+  Future<void> _recordSearchQuery(String query) async {
+    final clean = query.trim();
+    if (clean.length < 2) return;
+    _recentSearchQueries.removeWhere((q) => q.toLowerCase() == clean.toLowerCase());
+    _recentSearchQueries.insert(0, clean);
+    if (_recentSearchQueries.length > 10) {
+      _recentSearchQueries = _recentSearchQueries.sublist(0, 10);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('msixa_recent_searches', _recentSearchQueries);
+    } catch (_) {}
+  }
+
+  List<Song> _allAvailablePlayablePool() {
+    return [
+      ..._onlineSearchResults,
+      ..._onlineTrendingSongs,
+      ..._onlineDjSongs,
+      ..._onlineHaryanviSongs,
+      ..._onlineRajasthaniSongs,
+      ..._onlineMarwadiSongs,
+      ..._onlineBhojpuriSongs,
+      ..._onlineRomanticSongs,
+      ..._onlinePunjabiSongs,
+      ..._onlineRetroSongs,
+      ..._onlineLofiSongs,
+      ..._onlineSadSongs,
+      ..._onlineBhaktiSongs,
+      ..._onlineGlobalSongs,
+      ..._trendingSongs,
+      ..._deviceSongs,
+    ];
+  }
+
+  /// Builds album-first and category/artist-wise related songs for the currently playing song
+  List<Song> _buildRelatedSongsFor(Song seed) {
+    final pool = _allAvailablePlayablePool();
+    final albumLower = seed.album.trim().toLowerCase();
+    final genreLower = seed.genre.trim().toLowerCase();
+    final artistLower = seed.artist.trim().toLowerCase();
+
+    final List<Song> sameAlbum = [];
+    final List<Song> sameArtistOrGenre = [];
+    final List<Song> searchMatches = [];
+    final Set<String> seen = {seed.id};
+
+    for (final s in pool) {
+      if (s.streamUrl.isEmpty || !seen.add(s.id)) continue;
+      final sAlb = s.album.trim().toLowerCase();
+      final sArt = s.artist.trim().toLowerCase();
+      final sGen = s.genre.trim().toLowerCase();
+
+      if (albumLower.isNotEmpty && albumLower != 'single' && albumLower != 'youtube mp3' && sAlb == albumLower) {
+        sameAlbum.add(s);
+      } else if ((artistLower.isNotEmpty && sArt.contains(artistLower.split(',').first.trim())) ||
+          (genreLower.isNotEmpty && genreLower != 'all' && sGen == genreLower)) {
+        sameArtistOrGenre.add(s);
+      } else if (_recentSearchQueries.any((q) {
+        final ql = q.toLowerCase();
+        return s.title.toLowerCase().contains(ql) ||
+            sArt.contains(ql) ||
+            sAlb.contains(ql) ||
+            sGen.contains(ql);
+      })) {
+        searchMatches.add(s);
+      }
+    }
+
+    return [...sameAlbum, ...sameArtistOrGenre, ...searchMatches];
+  }
+
+  /// Rebuilds personalized "Recommended For You" list based on user's searches, albums & played categories
+  void _rebuildRecommendations({Song? seedSong}) {
+    final seed = seedSong ?? currentSong ?? (_recentlyPlayed.isNotEmpty ? _recentlyPlayed.first : null);
+    final pool = _allAvailablePlayablePool();
+    final List<Song> recs = [];
+    final Set<String> seen = {};
+
+    // 1. Seeded from active/last played album & genre
+    if (seed != null) {
+      seen.add(seed.id);
+      for (final s in _buildRelatedSongsFor(seed)) {
+        if (seen.add(s.id)) recs.add(s);
+      }
+      if (seed.album.trim().isNotEmpty && seed.album.toLowerCase() != 'single') {
+        _recommendedSeedLabel = seed.album;
+      } else {
+        _recommendedSeedLabel = seed.genre;
+      }
+    }
+
+    // 2. Seeded from recent searches (category, artist, album)
+    if (_recentSearchQueries.isNotEmpty) {
+      final latestSearch = _recentSearchQueries.first;
+      if (_recommendedSeedLabel.isEmpty) _recommendedSeedLabel = latestSearch;
+      for (final q in _recentSearchQueries.take(4)) {
+        final ql = q.toLowerCase();
+        for (final s in pool) {
+          if (s.streamUrl.isEmpty || seen.contains(s.id)) continue;
+          if (s.title.toLowerCase().contains(ql) ||
+              s.artist.toLowerCase().contains(ql) ||
+              s.album.toLowerCase().contains(ql) ||
+              s.genre.toLowerCase().contains(ql)) {
+            seen.add(s.id);
+            recs.add(s);
+          }
+        }
+      }
+    }
+
+    // 3. Fallback to popular trending hits if history is fresh
+    if (recs.length < 10) {
+      for (final s in [..._onlineTrendingSongs, ..._onlineRomanticSongs, ..._trendingSongs]) {
+        if (s.streamUrl.isNotEmpty && seen.add(s.id)) {
+          recs.add(s);
+          if (recs.length >= 25) break;
+        }
+      }
+    }
+
+    _recommendedSongs = recs.take(30).toList();
+    _syncFavoritesFlag(_recommendedSongs);
   }
 
   /// Load Today's Trending Hits, Global Top 50, Regional & Curated Sections
@@ -674,7 +897,9 @@ class PlayerProvider extends ChangeNotifier {
       _syncFavoritesFlag(_onlineLofiSongs);
       _syncFavoritesFlag(_onlineSadSongs);
 
+      _rebuildRecommendations();
       _saveCachedOnlineSections();
+      notifyListeners();
     } catch (e) {
       debugPrint('Error loading online streaming sections: $e');
     }

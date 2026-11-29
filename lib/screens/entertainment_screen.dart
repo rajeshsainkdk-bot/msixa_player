@@ -780,24 +780,39 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
         final lang = LanguageService();
 
         // Filtered catalog
+        final q = _searchQuery.trim().toLowerCase();
         final filteredList = _catalog.where((t) {
           final matchesCategory = _selectedCategory == 'all' ||
               t.category == _selectedCategory ||
-              (_selectedCategory == 'ott' && (t.category == 'movies' || t.category == 'tv_shows'));
+              (_selectedCategory == 'ott' && (t.category == 'movies' || t.category == 'tv_shows' || t.category == 'dramas'));
           final matchesLang = _selectedLanguage == 'All' || t.language == _selectedLanguage;
-          final matchesSearch = _searchQuery.isEmpty ||
-              t.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              t.hindiTitle.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              t.cast.toLowerCase().contains(_searchQuery.toLowerCase());
+          final matchesSearch = q.isEmpty ||
+              t.title.toLowerCase().contains(q) ||
+              t.hindiTitle.toLowerCase().contains(q) ||
+              t.tagline.toLowerCase().contains(q) ||
+              t.categoryLabel.toLowerCase().contains(q) ||
+              t.cast.toLowerCase().contains(q);
           return matchesCategory && matchesLang && matchesSearch;
         }).toList();
+
+        final shortDramas = OpenOttResolverService.viralShortDramas;
+        final filteredShortDramas = (_selectedCategory == 'dramas' || _selectedCategory == 'ott' || _selectedCategory == 'all' || q.isNotEmpty)
+            ? shortDramas.where((d) {
+                if (q.isEmpty) return _selectedCategory == 'dramas' || _selectedCategory == 'ott';
+                return d.title.toLowerCase().contains(q) ||
+                    d.hindiTitle.toLowerCase().contains(q) ||
+                    d.genre.toLowerCase().contains(q) ||
+                    d.tagline.toLowerCase().contains(q);
+              }).toList()
+            : <ShortDramaSeries>[];
+
+        final bool isFiltering = _selectedCategory != 'all' || q.isNotEmpty;
 
         final moviesList = _catalog.where((t) => t.category == 'movies').toList();
         final seriesList = _catalog.where((t) => t.category == 'tv_shows').toList();
         final liveList = _catalog.where((t) => t.category == 'live_tv').toList();
         final animeList = _catalog.where((t) => t.category == 'anime').toList();
         final kidsList = _catalog.where((t) => t.category == 'kids').toList();
-        final shortDramas = OpenOttResolverService.viralShortDramas;
 
         // Continue Watching items (curated + user history)
         final continueWatchingItems = [
@@ -981,6 +996,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               _buildPill('ott', '🥞 OTT'),
                               _buildPill('dramas', '🎭 Dramas'),
                               _buildPill('live_tv', '📺 Live TV'),
+                              _buildPill('tv_shows', '📡 TV Shows'),
                               _buildPill('anime', '⚡ Anime'),
                               _buildPill('kids', '🧸 Kids'),
                             ],
@@ -992,6 +1008,9 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                 ),
               ),
 
+              if (isFiltering)
+                ..._buildFilteredViewSlivers(filteredList, filteredShortDramas, lang)
+              else ...[
               // ==========================================
               // 3. HERO BILLBOARD SPOTLIGHT (Screen 1 Mockup)
               // "Tere Bin" / Trending Drama Banner - DIRECT PLAY ON CLICK
@@ -1181,7 +1200,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                             icon: Icons.theater_comedy_rounded,
                             iconColor: const Color(0xFFFFD600),
                             title: 'Dramas',
-                            onTap: () => _openShortDramaScreen('Trending'),
+                            onTap: () => setState(() => _selectedCategory = 'dramas'),
                           ),
                         ],
                       ),
@@ -1513,11 +1532,346 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
               const SliverToBoxAdapter(child: SizedBox(height: 10)),
               _buildHorizontalTitlesRow([...animeList, ...kidsList]),
               const SliverToBoxAdapter(child: SizedBox(height: 36)),
+              ],
             ],
           ),
         );
       },
     );
+  }
+
+  String _categoryDisplayName(String cat) {
+    switch (cat) {
+      case 'movies':
+        return 'Movies';
+      case 'ott':
+        return 'OTT Movies & Series';
+      case 'dramas':
+        return 'Dramas';
+      case 'live_tv':
+        return '24x7 Live TV';
+      case 'tv_shows':
+        return 'TV Shows & Web Series';
+      case 'anime':
+        return 'Anime';
+      case 'kids':
+        return 'Kids Specials';
+      default:
+        return 'All Entertainment';
+    }
+  }
+
+  List<Widget> _buildFilteredViewSlivers(
+    List<EntertainmentTitle> filteredList,
+    List<ShortDramaSeries> filteredShortDramas,
+    LanguageService lang,
+  ) {
+    final totalCount = filteredList.length + filteredShortDramas.length;
+    final headerText = _searchQuery.trim().isNotEmpty
+        ? 'Results for "${_searchQuery.trim()}" ($totalCount)'
+        : '${_categoryDisplayName(_selectedCategory)} ($totalCount)';
+
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  headerText,
+                  style: GoogleFonts.outfit(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedCategory = 'all';
+                    _searchQuery = '';
+                    _searchController.clear();
+                    _isSearching = false;
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF00E5FF).withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.4)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.clear_all_rounded, color: Color(0xFF00E5FF), size: 14),
+                      SizedBox(width: 4),
+                      Text(
+                        'Show All',
+                        style: TextStyle(color: Color(0xFF00E5FF), fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (totalCount == 0)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+            child: Column(
+              children: [
+                const Icon(Icons.movie_filter_outlined, color: Colors.white24, size: 54),
+                const SizedBox(height: 12),
+                Text(
+                  lang.isHindi ? 'कोई वीडियो नहीं मिला' : 'No matching titles found',
+                  style: const TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00E5FF),
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _selectedCategory = 'all';
+                      _searchQuery = '';
+                      _searchController.clear();
+                    });
+                  },
+                  child: const Text('Reset Filter', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      if (filteredList.isNotEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 14,
+              childAspectRatio: _selectedCategory == 'live_tv' ? 1.25 : 0.72,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final t = filteredList[index];
+                return GestureDetector(
+                  onTap: () => _playTitle(t),
+                  onLongPress: () => _openTitleDetails(t),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101726),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CachedNetworkImage(
+                                  imageUrl: t.posterUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, __) => Container(color: const Color(0xFF141C2E)),
+                                  errorWidget: (_, __, ___) => Container(
+                                    color: const Color(0xFF141C2E),
+                                    child: const Center(child: Icon(Icons.movie_outlined, color: Colors.white24, size: 28)),
+                                  ),
+                                ),
+                                Container(color: Colors.black.withOpacity(0.22)),
+                                Positioned(
+                                  top: 8,
+                                  left: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: t.isLive
+                                          ? const Color(0xFFE50914)
+                                          : (t.quality.contains('4K') ? const Color(0xFFD97706) : const Color(0xFF059669)),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      t.isLive ? 'LIVE' : t.quality,
+                                      style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ),
+                                if (t.episodes != null && t.episodes!.isNotEmpty)
+                                  Positioned(
+                                    top: 6,
+                                    right: 6,
+                                    child: GestureDetector(
+                                      onTap: () => _openTitleDetails(t),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(0.65),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.list_rounded, color: Color(0xFF00E5FF), size: 15),
+                                      ),
+                                    ),
+                                  ),
+                                Center(
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withOpacity(0.6),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.white70, width: 1.2),
+                                    ),
+                                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 24),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t.title,
+                                style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                t.isLive ? t.viewerCount : '${t.categoryLabel} • ${t.durationOrSeasons}',
+                                style: TextStyle(
+                                  color: t.isLive ? const Color(0xFF00E5FF) : Colors.white54,
+                                  fontSize: 10,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              childCount: filteredList.length,
+            ),
+          ),
+        ),
+      if (filteredShortDramas.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Short Dramas (${filteredShortDramas.length})',
+                  style: GoogleFonts.outfit(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                TextButton(
+                  onPressed: () => _openShortDramaScreen('Trending'),
+                  child: const Text('Explore All >', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 14,
+              childAspectRatio: 0.68,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final d = filteredShortDramas[index];
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShortDramaPlayerScreen(series: d, initialEpisodeIndex: 0),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101726),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CachedNetworkImage(
+                                  imageUrl: d.posterUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, __) => Container(color: const Color(0xFF141C2E)),
+                                  errorWidget: (_, __, ___) => Container(color: const Color(0xFF141C2E)),
+                                ),
+                                Positioned(
+                                  top: 8,
+                                  left: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(color: const Color(0xFF7C4DFF), borderRadius: BorderRadius.circular(4)),
+                                    child: Text(d.genre, style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(d.title, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 2),
+                              Text('${d.totalEpisodes} • ${d.views}', style: const TextStyle(color: Colors.white54, fontSize: 10), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              childCount: filteredShortDramas.length,
+            ),
+          ),
+        ),
+      ],
+      const SliverToBoxAdapter(child: SizedBox(height: 36)),
+    ];
   }
 
   // ==========================================
@@ -1527,10 +1881,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     final isSelected = _selectedCategory == id;
     return GestureDetector(
       onTap: () {
-        if (id == 'dramas') {
-          _openShortDramaScreen('Trending');
-          return;
-        }
         setState(() => _selectedCategory = id);
       },
       child: AnimatedContainer(
