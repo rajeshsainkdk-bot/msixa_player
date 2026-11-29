@@ -374,23 +374,21 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> playSong(Song song, {List<Song>? queueContext, String? searchQuery}) async {
     Song resolvedSong = song;
 
-    // Resolve instant MP3 audio stream if playing a YouTube search track
-    if (song.id.startsWith('yt_') && song.streamUrl.isEmpty) {
+    // Resolve instant MP3 audio stream if playing an un-resolved online/YouTube track
+    if (song.streamUrl.isEmpty) {
       String? url = await _ytMusicService.resolveAudioStreamUrl(
         song.id,
         title: song.title,
         artist: song.artist,
       );
 
-      // If primary resolution failed, fall back directly to studio search by clean title
+      // If primary resolution failed, fall back directly to studio search by core name / clean title
       if (url == null || url.isEmpty) {
         try {
           final cleanTitle = YouTubeMusicService.cleanSongTitle(song.title);
           final coreName = YouTubeMusicService.coreSongName(song.title);
-          var saavnTracks = await _saavnService.searchSongs(cleanTitle.isNotEmpty ? cleanTitle : song.title);
-          if (saavnTracks.isEmpty && coreName.isNotEmpty && coreName != cleanTitle) {
-            saavnTracks = await _saavnService.searchSongs(coreName);
-          }
+          final query = coreName.isNotEmpty && coreName.length >= 3 ? coreName : cleanTitle;
+          var saavnTracks = await _saavnService.searchSongs(query);
           if (saavnTracks.isNotEmpty) {
             final match = saavnTracks.firstWhere(
               (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),
@@ -418,6 +416,20 @@ class PlayerProvider extends ChangeNotifier {
       }
       resolvedSong = song.copyWith(streamUrl: url);
       _ytMusicService.cacheAudioUrl(song.id, url);
+
+      // Pre-populate resolved stream in search results for 0ms subsequent taps
+      for (int i = 0; i < _youtubeSearchResults.length; i++) {
+        if (_youtubeSearchResults[i].id == song.id) {
+          _youtubeSearchResults[i] = resolvedSong;
+          break;
+        }
+      }
+      for (int i = 0; i < _onlineSearchResults.length; i++) {
+        if (_onlineSearchResults[i].id == song.id) {
+          _onlineSearchResults[i] = resolvedSong;
+          break;
+        }
+      }
     }
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {

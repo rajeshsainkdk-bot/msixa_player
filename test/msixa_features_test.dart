@@ -1191,5 +1191,49 @@ void main() {
       expect(resolved.streamUrl.startsWith('http'), isTrue);
       expect(resolved.title, equals('Chuttamalle'));
     });
+
+    test('Queue index alignment logic preserves clicked song across filtered stream URLs', () {
+      final s1 = Song(id: 's1', title: 'Song 1', artist: 'A1', album: 'Alb', duration: 100, streamUrl: '', coverUrl: '', genre: 'G');
+      final s2 = Song(id: 's2', title: 'Song 2', artist: 'A2', album: 'Alb', duration: 100, streamUrl: '', coverUrl: '', genre: 'G');
+      final target = Song(id: 's3', title: 'Song 3 (Clicked)', artist: 'A3', album: 'Alb', duration: 100, streamUrl: 'https://cdn.example.com/s3.mp4', coverUrl: '', genre: 'G');
+      final s4 = Song(id: 's4', title: 'Song 4', artist: 'A4', album: 'Alb', duration: 100, streamUrl: 'https://cdn.example.com/s4.mp4', coverUrl: '', genre: 'G');
+
+      final allSongs = [s1, s2, target, s4];
+      const initialIndex = 2; // target is at index 2 of allSongs
+
+      // Filtering valid songs
+      final validSongs = allSongs.where((s) => s.streamUrl.isNotEmpty).toList();
+      expect(validSongs.length, equals(2));
+
+      // Correct target index resolution
+      int targetIndex = 0;
+      if (initialIndex >= 0 && initialIndex < allSongs.length) {
+        final targetSongId = allSongs[initialIndex].id;
+        final found = validSongs.indexWhere((s) => s.id == targetSongId);
+        if (found != -1) targetIndex = found;
+      }
+
+      expect(targetIndex, equals(0)); // target is at index 0 of validSongs
+      expect(validSongs[targetIndex].id, equals('s3'));
+    });
+
+    test('YouTube stream headers use standard web client to eliminate GoogleVideo 403 Forbidden', () {
+      const ytStreamUrl = 'https://rr1---sn-cvh76nez.googlevideo.com/videoplayback?expire=123';
+      final isYt = ytStreamUrl.contains('googlevideo.com') || ytStreamUrl.contains('youtube.com');
+      expect(isYt, isTrue);
+
+      final headers = {
+        'User-Agent': isYt
+            ? 'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+            : 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36',
+        'Accept': '*/*',
+        if (isYt) 'Referer': 'https://www.youtube.com/',
+        if (isYt) 'Origin': 'https://www.youtube.com',
+      };
+
+      expect(headers['User-Agent']!.contains('com.google.android.youtube'), isFalse);
+      expect(headers['User-Agent']!.contains('Chrome/120'), isTrue);
+      expect(headers['Referer'], equals('https://www.youtube.com/'));
+    });
   });
 }

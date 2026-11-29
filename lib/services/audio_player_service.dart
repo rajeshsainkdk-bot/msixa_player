@@ -49,6 +49,16 @@ class AudioPlayerService {
       }
     });
 
+    _player.playbackEventStream.listen(
+      (event) {},
+      onError: (Object e, StackTrace st) {
+        debugPrint('AudioPlayerService playbackEvent error: $e');
+        if (_queue.length > 1) {
+          next(autoLoop: true);
+        }
+      },
+    );
+
     // Synchronize UI when user changes song via system notification bar next/prev buttons
     _player.currentIndexStream.listen((index) {
       if (index != null && index >= 0 && index < _queue.length) {
@@ -93,9 +103,11 @@ class AudioPlayerService {
         safeUri,
         headers: {
           'User-Agent': isYt
-              ? 'com.google.android.youtube/19.09.37 (Linux; U; Android 13; en_US) gzip'
+              ? 'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
               : 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36',
           'Accept': '*/*',
+          if (isYt) 'Referer': 'https://www.youtube.com/',
+          if (isYt) 'Origin': 'https://www.youtube.com',
         },
         tag: mediaItem,
       );
@@ -119,6 +131,16 @@ class AudioPlayerService {
     final validSongs = songs.where((s) => s.streamUrl.isNotEmpty).toList();
     if (validSongs.isEmpty) return;
 
+    // Locate target song ID in filtered valid queue to guarantee accurate index
+    int targetIndex = 0;
+    if (initialIndex >= 0 && initialIndex < songs.length) {
+      final targetSongId = songs[initialIndex].id;
+      final found = validSongs.indexWhere((s) => s.id == targetSongId);
+      if (found != -1) {
+        targetIndex = found;
+      }
+    }
+
     // Check if the current queue already matches the requested songs
     final bool isSameQueue = _queue.isNotEmpty &&
         _queue.length == validSongs.length &&
@@ -126,7 +148,7 @@ class AudioPlayerService {
         _queue.last.id == validSongs.last.id;
 
     if (isSameQueue && _player.audioSource is ConcatenatingAudioSource) {
-      _currentIndex = initialIndex.clamp(0, _queue.length - 1);
+      _currentIndex = targetIndex.clamp(0, _queue.length - 1);
       _currentSong = _queue[_currentIndex];
       try {
         await _player.seek(Duration.zero, index: _currentIndex);
@@ -138,7 +160,7 @@ class AudioPlayerService {
     }
 
     _queue = List.from(validSongs);
-    _currentIndex = initialIndex.clamp(0, _queue.isNotEmpty ? _queue.length - 1 : 0);
+    _currentIndex = targetIndex.clamp(0, _queue.isNotEmpty ? _queue.length - 1 : 0);
     if (_isShuffle) {
       _generateShuffleIndices();
     }

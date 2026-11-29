@@ -37,7 +37,7 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
 
   Future<void> _playSongDirectly(PlayerProvider provider, Song song, List<Song> queue) async {
     if (_resolvingSongId == song.id) return;
-    if (song.streamUrl.isEmpty && song.id.startsWith('yt_')) {
+    if (song.streamUrl.isEmpty) {
       setState(() => _resolvingSongId = song.id);
     }
     try {
