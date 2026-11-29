@@ -650,7 +650,7 @@ class _NativeShortDramaCardState extends State<_NativeShortDramaCard> {
                     color: Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    shadows: const [Shadow(color: Colors.black80, blurRadius: 4)],
+                    shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 4)],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
