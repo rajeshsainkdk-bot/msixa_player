@@ -45,7 +45,7 @@ class EntertainmentTitle {
   final String id;
   final String title;
   final String hindiTitle;
-  final String category; // 'movies', 'ott', 'tv_shows', 'live_tv', 'anime', 'kids', 'documentary'
+  final String category; // 'movies', 'ott', 'tv_shows', 'live_tv', 'anime', 'kids', 'dramas'
   final String categoryLabel;
   final String language; // 'Hindi', 'English', 'Tamil', 'Telugu', 'Punjabi', 'Korean'
   final String tagline;
@@ -167,8 +167,52 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
   // ==========================================
   static const List<EntertainmentTitle> _catalog = [
     // ----------------------------------------------------
-    // 1. WEB SERIES & TV SHOWS (100% Real Full Episodes)
+    // 1. FEATURED DRAMAS & SHOWS (100% Real Full In-App Playback)
     // ----------------------------------------------------
+    EntertainmentTitle(
+      id: 'drama_tere_bin',
+      title: 'Tere Bin (Trending Drama)',
+      hindiTitle: 'तेरे बिन - भावुक प्रेम कहानी',
+      category: 'dramas',
+      categoryLabel: 'Romantic Drama',
+      language: 'Hindi',
+      tagline: 'Romance • Drama • Family',
+      description: 'A clash of immense ego, intense passion, and unbreakable family ties that captures hearts worldwide.',
+      cast: 'Wahaj Ali, Yumna Zaidi, Bushra Ansari',
+      director: 'Siraj-ul-Haque',
+      ageRating: 'U/A 13+',
+      releaseYear: '2023',
+      durationOrSeasons: 'Season 1 • 58 Episodes',
+      quality: '1080p HD',
+      posterUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=1200&q=80',
+      providerName: 'MSIXA Original',
+      playbackType: PlaybackType.freeEmbed,
+      availabilityLabel: 'Watch Now',
+      videoId: '0Kl1ucZuSZ8',
+    ),
+    EntertainmentTitle(
+      id: 'drama_mere_humsafar',
+      title: 'Mere Humsafar (Emotional Series)',
+      hindiTitle: 'मेरे हमसफ़र - हमसफ़र की तलाश',
+      category: 'dramas',
+      categoryLabel: 'Family Drama',
+      language: 'Hindi',
+      tagline: 'Heartfelt Family & Emotional Drama',
+      description: 'Raised under severe hardship, an innocent girl finds unexpected protection, love, and dignity.',
+      cast: 'Farhan Saeed, Hania Aamir, Saba Hameed',
+      director: 'Qasim Ali Mureed',
+      ageRating: 'U/A 13+',
+      releaseYear: '2023',
+      durationOrSeasons: 'Season 1 • 40 Episodes',
+      quality: '1080p HD',
+      posterUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&q=80',
+      providerName: 'MSIXA Original',
+      playbackType: PlaybackType.freeEmbed,
+      availabilityLabel: 'Watch Now',
+      videoId: 'JWbnEt3xuos',
+    ),
     EntertainmentTitle(
       id: 'series_aspirants',
       title: 'TVF Aspirants (Complete Season)',
@@ -451,12 +495,12 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     ),
 
     // ----------------------------------------------------
-    // 3. 24x7 LIVE TV CHANNELS (Native ExoPlayer HLS Streams)
+    // 3. 24x7 LIVE TV CHANNELS (Verified In-App Live Streams)
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'live_aaj_tak_hd',
       title: 'Aaj Tak HD (आज तक एचडी)',
-      hindiTitle: 'आज तक एचडी लाइव न्यूज़',
+      hindiTitle: 'आज तक एचडी 24x7 लाइव',
       category: 'live_tv',
       categoryLabel: 'Live News',
       language: 'Hindi',
@@ -471,88 +515,17 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       posterUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&q=80',
       providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
+      playbackType: PlaybackType.freeEmbed,
       streamUrl: 'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
+      videoId: 'Nq2wYlWFucg',
       availabilityLabel: 'Watch Live',
       isLive: true,
       viewerCount: '142.8K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_dd_sports_hd',
-      title: 'DD Sports HD (दूरदर्शन स्पोर्ट्स)',
-      hindiTitle: 'डीडी स्पोर्ट्स एचडी लाइव',
-      category: 'live_tv',
-      categoryLabel: 'Live Sports',
-      language: 'Hindi',
-      tagline: '24x7 लाइव क्रिकेट, फुटबॉल, टेनिस और ओलंपिक',
-      description: 'Official national sports broadcaster of India delivering free-to-air live telecasts of cricket tournaments, national games, hockey leagues, and athletic championships.',
-      cast: 'Prasar Bharati Sports Division',
-      director: 'Doordarshan India',
-      ageRating: 'U',
-      releaseYear: '2024',
-      durationOrSeasons: '24x7 LIVE',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1200&q=80',
-      providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
-      streamUrl: 'https://amg01269-amg01269c1-ddsports-in-4467.playouts.nowtilus.tv/playlist.m3u8',
-      availabilityLabel: 'Watch Live',
-      isLive: true,
-      viewerCount: '89.4K Watching',
-    ),
-    EntertainmentTitle(
-      id: 'live_sansad_tv_1',
-      title: 'Sansad TV 1 HD (संसद टीवी लोकसभा)',
-      hindiTitle: 'संसद टीवी 1 एचडी - लोकसभा लाइव',
-      category: 'live_tv',
-      categoryLabel: 'Public Broadcasting',
-      language: 'Hindi',
-      tagline: 'संसद भवन से लोकसभा की लाइव कार्यवाही',
-      description: 'Direct unfiltered live broadcast of the Lok Sabha proceedings, bills introduction, parliament question hour, and special governance forums.',
-      cast: 'Hon. Members of Parliament',
-      director: 'Parliament of India',
-      ageRating: 'U',
-      releaseYear: '2024',
-      durationOrSeasons: '24x7 LIVE',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
-      providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
-      streamUrl: 'https://amg01269-amg01269c1-sansadtv1-in-4465.playouts.nowtilus.tv/playlist.m3u8',
-      availabilityLabel: 'Watch Live',
-      isLive: true,
-      viewerCount: '34.2K Watching',
-    ),
-    EntertainmentTitle(
-      id: 'live_news_24',
-      title: 'News 24 India (न्यूज़ 24 लाइव)',
-      hindiTitle: 'न्यूज़ 24 लाइव टीवी',
-      category: 'live_tv',
-      categoryLabel: 'Live News',
-      language: 'Hindi',
-      tagline: 'राष्ट्र की धड़कन - 24 घंटे लाइव खबरें',
-      description: 'Direct live stream of News 24 India covering breaking headlines, political analysis, state bulletins, and prime-time discussions.',
-      cast: 'Manak Gupta, Anurag Dhanda',
-      director: 'B.A.G. Films',
-      ageRating: 'U',
-      releaseYear: '2024',
-      durationOrSeasons: '24x7 LIVE',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=1200&q=80',
-      providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
-      streamUrl: 'https://news24live.akamaized.net/hls/live/2037307/news24/master.m3u8',
-      availabilityLabel: 'Watch Live',
-      isLive: true,
-      viewerCount: '27.1K Watching',
-    ),
-    EntertainmentTitle(
       id: 'live_india_tv',
       title: 'India TV HD (इंडिया टीवी लाइव)',
-      hindiTitle: 'इंडिया टीवी एचडी लाइव',
+      hindiTitle: 'इंडिया टीवी एचडी 24x7 लाइव',
       category: 'live_tv',
       categoryLabel: 'Live News',
       language: 'Hindi',
@@ -567,35 +540,59 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       posterUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=1200&q=80',
       providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
-      streamUrl: 'https://linear-182.ottera.tv/playlist.m3u8',
+      playbackType: PlaybackType.freeEmbed,
+      videoId: 'Xmm3Kr5P1Uw',
       availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '45.8K Watching',
+      viewerCount: '98.5K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_9xm_music',
-      title: '9XM Music TV (9एक्सएम)',
-      hindiTitle: '9एक्सएम - 24x7 बॉलीवुड म्यूज़िक',
+      id: 'live_abp_news',
+      title: 'ABP News HD (एबीपी न्यूज़)',
+      hindiTitle: 'एबीपी न्यूज़ 24x7 लाइव',
       category: 'live_tv',
-      categoryLabel: 'Music & Youth',
+      categoryLabel: 'Live News',
       language: 'Hindi',
-      tagline: '24x7 नॉन-स्टॉप बॉलीवुड गाने और मस्ती',
-      description: 'India’s most iconic music channel broadcasting top trending Bollywood party tracks, chartbusters, and humorous animated characters Bheegi Billi & Bade-Chote.',
-      cast: 'Bade, Chote, Bheegi Billi',
-      director: '9X Media Network',
+      tagline: 'देश की हर बड़ी खबर और सटीक विश्लेषण',
+      description: 'Non-stop 24x7 live coverage of national politics, elections, ground investigations, and state bulletins from ABP Network.',
+      cast: 'Senior Editors and Analysts',
+      director: 'ABP Network',
       ageRating: 'U',
       releaseYear: '2024',
       durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1200&q=80',
+      posterUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=1200&q=80',
       providerName: 'MSIXA Stream',
-      playbackType: PlaybackType.hlsNative,
-      streamUrl: 'https://d35j504z0x2vu2.cloudfront.net/v1/manifest/0bc8e83ba58b16a246835a7a7266185bf2c1860d/9xm-music/3af3a854-1596-4835-abfa-d8ff89c3bc8a/2.m3u8',
+      playbackType: PlaybackType.freeEmbed,
+      videoId: 'nyd-xznCpJc',
       availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '58.3K Watching',
+      viewerCount: '76.4K Watching',
+    ),
+    EntertainmentTitle(
+      id: 'live_zee_news',
+      title: 'Zee News HD (ज़ी न्यूज़ लाइव)',
+      hindiTitle: 'ज़ी न्यूज़ एचडी 24x7 लाइव',
+      category: 'live_tv',
+      categoryLabel: 'Live News',
+      language: 'Hindi',
+      tagline: 'डीएनए और देश का सबसे विश्वसनीय समाचार',
+      description: '24x7 live stream of Zee News featuring daily news analysis (DNA), nationwide investigations, and live debate programs.',
+      cast: 'Senior Editorial Board',
+      director: 'Zee Media Corporation',
+      ageRating: 'U',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
+      quality: '1080p HD',
+      posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
+      providerName: 'MSIXA Stream',
+      playbackType: PlaybackType.freeEmbed,
+      videoId: 'FkwtmaSJh3k',
+      availabilityLabel: 'Watch Live',
+      isLive: true,
+      viewerCount: '64.2K Watching',
     ),
 
     // ----------------------------------------------------
@@ -621,7 +618,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Now',
-      videoId: 't6mx_WpL9I8',
+      videoId: '6nsNw8Xmf5M',
     ),
     EntertainmentTitle(
       id: 'kids_chhota_bheem',
@@ -643,7 +640,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      videoId: 'h8lI_Y3Tsmg',
+      videoId: '0VVYLLk_N1s',
     ),
   ];
 
@@ -741,7 +738,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
             'time': '12m left',
             'progress': 0.65,
             'image': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
-            'action': () => _openShortDramaScreen('Family'),
+            'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'drama_mere_humsafar')),
           },
           {
             'title': 'TVF Aspirants - Ep 02',
@@ -922,7 +919,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
 
               // ==========================================
               // 3. HERO BILLBOARD SPOTLIGHT (Screen 1 Mockup)
-              // "Tere Bin" / Trending Drama Banner
+              // "Tere Bin" / Trending Drama Banner - DIRECT PLAY ON CLICK
               // ==========================================
               SliverToBoxAdapter(
                 child: Container(
@@ -1007,9 +1004,9 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                               ),
                               const SizedBox(height: 10),
 
-                              // Capsule Action: Watch Now Button
+                              // Capsule Action: Watch Now Button - DIRECT PLAY
                               GestureDetector(
-                                onTap: () => _openShortDramaScreen('Romance'),
+                                onTap: () => _playTitle(_catalog.firstWhere((t) => t.id == 'drama_tere_bin')),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
                                   decoration: BoxDecoration(
@@ -1288,7 +1285,17 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         width: 130,
                         margin: const EdgeInsets.only(right: 12),
                         child: GestureDetector(
-                          onTap: () => _openShortDramaScreen(drama.genre),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ShortDramaPlayerScreen(
+                                  series: drama,
+                                  initialEpisodeIndex: 0,
+                                ),
+                              ),
+                            );
+                          },
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1547,7 +1554,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
               width: 130,
               margin: const EdgeInsets.only(right: 12),
               child: GestureDetector(
-                onTap: () => _openTitleDetails(t),
+                onTap: () => _playTitle(t),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1577,6 +1584,19 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                                   t.quality,
                                   style: const TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.bold),
                                 ),
+                              ),
+                            ),
+                            // Play Overlay Button
+                            Center(
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.6),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white70),
+                                ),
+                                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
                               ),
                             ),
                           ],

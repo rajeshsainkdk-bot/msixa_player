@@ -780,4 +780,31 @@ void main() {
       expect(ShortsFeedView.refreshNotifier.value, initial + 1);
     });
   });
+
+  group('19. MSIXA Entertainment & In-App Playback Engine Tests', () {
+    test('OpenOttResolverService viralShortDramas are properly structured with valid videoIds', () {
+      final dramas = OpenOttResolverService.viralShortDramas;
+      expect(dramas.isNotEmpty, isTrue);
+
+      for (final drama in dramas) {
+        expect(drama.id.isNotEmpty, isTrue);
+        expect(drama.title.isNotEmpty, isTrue);
+        expect(drama.episodes.isNotEmpty, isTrue);
+        expect(drama.posterUrl.startsWith('http'), isTrue);
+
+        for (final ep in drama.episodes) {
+          expect(ep.episodeNumber > 0, isTrue);
+          expect(ep.title.isNotEmpty, isTrue);
+          expect(ep.videoId != null && ep.videoId!.isNotEmpty, isTrue);
+        }
+      }
+    });
+
+    test('Drama categories and genres are valid', () {
+      final dramas = OpenOttResolverService.viralShortDramas;
+      final genres = dramas.map((d) => d.genre).toSet();
+      expect(genres.contains('Billionaire'), isTrue);
+      expect(genres.contains('Romance'), isTrue);
+    });
+  });
 }

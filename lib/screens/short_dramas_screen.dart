@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
 import '../services/open_ott_resolver_service.dart';
@@ -782,63 +783,69 @@ class _VerticalEpisodeItem extends StatefulWidget {
 class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   late final WebViewController _webController;
   bool _isLoading = true;
+  String _vId = '';
 
   @override
   void initState() {
     super.initState();
+    _vId = widget.episode.videoId ?? '7DEPWW5cnTg';
+
     _webController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
-      ..setUserAgent('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
+      ..setUserAgent(
+        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            final url = request.url;
+            if (url.startsWith('intent://') ||
+                url.startsWith('market://') ||
+                url.startsWith('vnd.youtube:') ||
+                url.startsWith('youtube://')) {
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
           onPageStarted: (_) {
             if (mounted) setState(() => _isLoading = true);
           },
           onPageFinished: (_) {
             if (mounted) setState(() => _isLoading = false);
+            _webController.runJavaScript('''
+              (function() {
+                try {
+                  var v = document.querySelector('video');
+                  if (v) { v.muted = false; v.play().catch(function(){}); }
+                  var btn = document.querySelector('.ytp-large-play-button') || document.querySelector('.ytp-play-button');
+                  if (btn) btn.click();
+                  var err = document.querySelector('.ytp-error') || document.querySelector('.ytp-error-content');
+                  if (err && window.location.href.indexOf('/watch') === -1) {
+                    window.location.href = 'https://m.youtube.com/watch?v=$_vId';
+                  }
+                } catch(e) {}
+              })();
+            ''');
           },
         ),
       );
+
+    if (_webController.platform is AndroidWebViewController) {
+      AndroidWebViewController.enableDebugging(false);
+      (_webController.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
+    }
 
     _loadEpisodeVideo();
   }
 
   void _loadEpisodeVideo() {
-    final vId = widget.episode.videoId ?? '7DEPWW5cnTg';
-    final html = '''
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      background: #000;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    iframe {
-      width: 100vw;
-      height: 100vh;
-      border: 0;
-    }
-  </style>
-</head>
-<body>
-  <iframe
-    src="https://www.youtube.com/embed/$vId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&fs=1"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-    allowfullscreen>
-  </iframe>
-</body>
-</html>
-''';
-    _webController.loadHtmlString(html, baseUrl: 'https://www.youtube.com');
+    final embedUrl =
+        'https://www.youtube-nocookie.com/embed/$_vId?autoplay=1&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&fs=0&controls=1';
+    _webController.loadRequest(
+      Uri.parse(embedUrl),
+      headers: const {'Referer': 'https://www.youtube.com'},
+    );
   }
 
   @override
