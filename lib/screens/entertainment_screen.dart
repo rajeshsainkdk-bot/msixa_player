@@ -7,9 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
-import '../services/open_ott_resolver_service.dart';
 import 'ott_player_screen.dart';
-import 'short_dramas_screen.dart';
 
 /// Playback Type as required by MSIXA Entertainment BRD ENT-05
 enum PlaybackType {
@@ -46,7 +44,7 @@ class EntertainmentTitle {
   final String id;
   final String title;
   final String hindiTitle;
-  final String category; // 'movies', 'ott', 'short_dramas', 'tv_shows', 'live_tv', 'anime', 'kids', 'documentary'
+  final String category; // 'movies', 'ott', 'tv_shows', 'live_tv', 'anime', 'kids', 'documentary'
   final String categoryLabel;
   final String language; // 'Hindi', 'English', 'Tamil', 'Telugu', 'Punjabi', 'Korean'
   final String tagline;
@@ -59,7 +57,7 @@ class EntertainmentTitle {
   final String quality; // '4K Ultra HD', '1080p HD'
   final String posterUrl;
   final String bannerUrl;
-  final String providerName; // 'YouTube', 'ShortMax', 'ReelShort', 'Netflix', 'JioHotstar', 'Prime Video', 'ZEE5', 'JioCinema'
+  final String providerName; // 'YouTube', 'Netflix', 'JioHotstar', 'Prime Video', 'ZEE5', 'JioCinema'
   final PlaybackType playbackType;
   final String? officialUrl; // Deep link URL for official provider
   final String availabilityLabel; // 'Watch Free', 'Watch on Netflix', 'Watch on JioHotstar', 'Watch on Prime Video'
@@ -188,11 +186,12 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
 
   // ==========================================
   // MASTER VERIFIED CURATED ENTERTAINMENT CATALOG
-  // Categorized according to BRD ENT-02 & ENT-05
+  // 100% Full-Length Movies, Web Series & Live TV
+  // (Zero YouTube Shorts - Shorts are on Tab 3)
   // ==========================================
   static const List<EntertainmentTitle> _catalog = [
     // ----------------------------------------------------
-    // 1. WEB SERIES & TV SHOWS (100% Real Verified Episodes)
+    // 1. WEB SERIES & TV SHOWS (100% Real Full Episodes)
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'series_aspirants',
@@ -385,7 +384,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     ),
 
     // ----------------------------------------------------
-    // 2. MOVIES (100% Free Verified Cinema & Blockbusters)
+    // 2. MOVIES (100% Free Verified Full Movies & Cinema)
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'movie_andaz_apna_apna',
@@ -972,19 +971,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     );
   }
 
-  void _playShortDrama(ShortDramaSeries series, [int episodeIdx = 0]) {
-    _addToHistory('drama_${series.id}');
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ShortDramaPlayerScreen(
-          series: series,
-          initialEpisodeIndex: episodeIdx,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1000,7 +986,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
         final animeList = _catalog.where((t) => t.category == 'anime').toList();
         final kidsList = _catalog.where((t) => t.category == 'kids').toList();
         final docList = _catalog.where((t) => t.category == 'documentary').toList();
-        final shortDramas = OpenOttResolverService.viralShortDramas;
 
         // History titles
         final historyTitles = _history
@@ -1116,7 +1101,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // Row 2: Category Chips (BRD ENT-02)
+                        // Row 2: Category Chips (Pure OTT & Cinema: Zero Shorts)
                         SizedBox(
                           height: 34,
                           child: ListView(
@@ -1124,9 +1109,8 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                             children: [
                               _buildCategoryChip('all', lang.isHindi ? '🌟 सभी' : '🌟 All'),
                               _buildCategoryChip('movies', lang.isHindi ? '🎬 फिल्में' : '🎬 Movies'),
-                              _buildCategoryChip('ott', lang.isHindi ? '🍿 ओटीटी' : '🍿 OTT'),
-                              _buildCategoryChip('short_dramas', lang.isHindi ? '📱 शॉर्ट ड्रामा' : '📱 Short Dramas'),
-                              _buildCategoryChip('tv_shows', lang.isHindi ? '📺 वेब शो' : '📺 TV Shows'),
+                              _buildCategoryChip('ott', lang.isHindi ? '🍿 ओटीटी' : '🍿 OTT Discovery'),
+                              _buildCategoryChip('tv_shows', lang.isHindi ? '📺 वेब सीरीज़' : '📺 Web Series'),
                               _buildCategoryChip('live_tv', lang.isHindi ? '🔴 लाइव टीवी' : '🔴 Live TV'),
                               _buildCategoryChip('anime', lang.isHindi ? '⚡ एनिमे' : '⚡ Anime'),
                               _buildCategoryChip('kids', lang.isHindi ? '🧸 किड्स' : '🧸 Kids'),
@@ -1160,84 +1144,63 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
 
               // Search Filter Mode
               if (_searchQuery.isNotEmpty || _activeCategory != 'all' || _activeLanguage != 'all') ...[
-                if (_activeCategory == 'short_dramas') ...[
-                  // Dedicated Short Dramas Grid
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                    sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        childAspectRatio: 0.64,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 14,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final drama = shortDramas[index % shortDramas.length];
-                          return _buildShortDramaCard(drama, lang);
-                        },
-                        childCount: shortDramas.length,
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                    sliver: _filteredTitles.isEmpty
-                        ? SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 80),
-                              child: Center(
-                                child: Column(
-                                  children: [
-                                    const Icon(Icons.search_off_rounded, size: 48, color: Colors.white38),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      lang.isHindi ? 'कोई शो या मूवी नहीं मिली' : 'No titles found matching criteria',
-                                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                  sliver: _filteredTitles.isEmpty
+                      ? SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 80),
+                            child: Center(
+                              child: Column(
+                                children: [
+                                  const Icon(Icons.search_off_rounded, size: 48, color: Colors.white38),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    lang.isHindi ? 'कोई शो या मूवी नहीं मिली' : 'No titles found matching criteria',
+                                    style: const TextStyle(color: Colors.white70, fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF00E5FF).withOpacity(0.2),
+                                      foregroundColor: const Color(0xFF00E5FF),
                                     ),
-                                    const SizedBox(height: 14),
-                                    ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF00E5FF).withOpacity(0.2),
-                                        foregroundColor: const Color(0xFF00E5FF),
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _searchQuery = '';
-                                          _activeCategory = 'all';
-                                          _activeLanguage = 'all';
-                                          _searchController.clear();
-                                        });
-                                      },
-                                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                                      label: const Text('Reset Filters'),
-                                    ),
-                                  ],
-                                ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _searchQuery = '';
+                                        _activeCategory = 'all';
+                                        _activeLanguage = 'all';
+                                        _searchController.clear();
+                                      });
+                                    },
+                                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                                    label: const Text('Reset Filters'),
+                                  ),
+                                ],
                               ),
                             ),
-                          )
-                        : SliverGrid(
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              childAspectRatio: 0.62,
-                              crossAxisSpacing: 10,
-                              mainAxisSpacing: 12,
-                            ),
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                final title = _filteredTitles[index];
-                                return _buildVerticalPosterCard(title, lang);
-                              },
-                              childCount: _filteredTitles.length,
-                            ),
                           ),
-                  ),
-                ],
+                        )
+                      : SliverGrid(
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            childAspectRatio: 0.62,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 12,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final title = _filteredTitles[index];
+                              return _buildVerticalPosterCard(title, lang);
+                            },
+                            childCount: _filteredTitles.length,
+                          ),
+                        ),
+                ),
               ] else ...[
                 // ==========================================
-                // NETFLIX & HOTSTAR STANDARD MASTER HUB VIEW
+                // NETFLIX & HOTSTAR MASTER OTT & CINEMA VIEW
+                // (Zero Shorts - Pure Long-Form Streaming)
                 // ==========================================
 
                 // 2. Netflix-Style Hero Billboard (Featured Spotlight Showcase)
@@ -1269,39 +1232,31 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                 ),
                 _buildNetflixTop10Row(top10Titles, lang),
 
-                // 6. VIRAL SHORT DRAMAS ROW (ReelShort / DramaBox Spotlight)
+                // 6. Binge-Worthy Indian Web Series & TV Shows
                 _buildSectionTitle(
-                  title: lang.isHindi ? '📱 शॉर्ट ड्रामा (ReelShort & ShortMax)' : '📱 Viral Short Dramas',
-                  actionLabel: 'See All >',
-                  onAction: () => setState(() => _activeCategory = 'short_dramas'),
-                ),
-                _buildShortDramasRow(shortDramas, lang),
-
-                // 7. Binge-Worthy Indian Web Series (TV Shows)
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🍿 लोकप्रिय वेब सीरीज़ व ड्रामा' : '🍿 Binge-Worthy Web Series',
+                  title: lang.isHindi ? '🍿 लोकप्रिय वेब सीरीज़ व टीवी शो' : '🍿 Binge-Worthy Web Series',
                 ),
                 _buildHorizontalPosterRow(tvShowsList, lang),
 
-                // 8. 24x7 Live TV Channels (Real Verified Streams)
+                // 7. 24x7 Live TV Channels (Real Verified Streams)
                 _buildSectionTitle(
                   title: lang.isHindi ? '🔴 24x7 लाइव टीवी व राष्ट्रीय समाचार' : '🔴 24x7 Live TV & News',
                 ),
                 _buildHorizontalLiveTvRow(liveTvList, lang),
 
-                // 9. Blockbuster Indian Cinema & Full Movies
+                // 8. Blockbuster Indian Cinema & Full Movies
                 _buildSectionTitle(
                   title: lang.isHindi ? '🎬 सुपरहिट सिनेमा व ऑल-टाइम ब्लॉकबस्टर' : '🎬 Blockbuster Cinema & Movies',
                 ),
                 _buildHorizontalPosterRow(moviesList, lang),
 
-                // 10. OTT Discovery (Netflix, Hotstar, Prime Video Official)
+                // 9. OTT Discovery (Netflix, Hotstar, Prime Video Official)
                 _buildSectionTitle(
                   title: lang.isHindi ? '🌟 ओटीटी डिस्कवरी (Netflix, Hotstar, Prime)' : '🌟 OTT Discovery & Shows',
                 ),
                 _buildHorizontalPosterRow(ottList, lang),
 
-                // 11. Kids Entertainment (Chhota Bheem, Motu Patlu)
+                // 10. Kids Entertainment (Chhota Bheem, Motu Patlu)
                 if (kidsList.isNotEmpty) ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🧸 किड्स स्पेशल • Cartoons & Animation' : '🧸 Kids Cartoons & Fun',
@@ -1309,7 +1264,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                   _buildHorizontalPosterRow(kidsList, lang),
                 ],
 
-                // 12. Anime & Animation (Naruto, Demon Slayer)
+                // 11. Anime & Animation (Demon Slayer)
                 if (animeList.isNotEmpty) ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '⚡ एनिमे व जापानी ड्रामा' : '⚡ Popular Anime Hits',
@@ -1317,7 +1272,7 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                   _buildHorizontalPosterRow(animeList, lang),
                 ],
 
-                // 13. Documentaries & Discovery
+                // 12. Documentaries & Discovery
                 if (docList.isNotEmpty) ...[
                   _buildSectionTitle(
                     title: lang.isHindi ? '🌍 डॉक्यूमेंट्री व ज्ञान' : '🌍 Documentaries & Science',
@@ -1418,132 +1373,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // SHORT DRAMA CARD (DramaBox / ReelShort Format)
-  // ==========================================
-  Widget _buildShortDramaCard(ShortDramaSeries drama, LanguageService lang) {
-    return GestureDetector(
-      onTap: () => _playShortDrama(drama),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF101726),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CachedNetworkImage(
-                      imageUrl: drama.posterUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                      errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
-                    ),
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: drama.isFullStory ? const Color(0xFF059669) : const Color(0xFFD97706),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          drama.availabilityLabel.toUpperCase(),
-                          style: const TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 6,
-                      right: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.75),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.remove_red_eye_rounded, color: Colors.white70, size: 10),
-                            const SizedBox(width: 3),
-                            Text(
-                              drama.views,
-                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    drama.title,
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        drama.genre,
-                        style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        drama.totalEpisodes,
-                        style: const TextStyle(color: Colors.white54, fontSize: 10),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // SHORT DRAMAS ROW (ReelShort / DramaBox Carousel)
-  // ==========================================
-  Widget _buildShortDramasRow(List<ShortDramaSeries> list, LanguageService lang) {
-    return SliverToBoxAdapter(
-      child: SizedBox(
-        height: 235,
-        child: ListView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: list.length,
-          itemBuilder: (context, index) {
-            final drama = list[index];
-            return Container(
-              width: 135,
-              margin: const EdgeInsets.only(right: 12),
-              child: _buildShortDramaCard(drama, lang),
-            );
-          },
         ),
       ),
     );
@@ -2365,9 +2194,6 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     if (p.contains('prime')) return const Color(0xFF00A8E1);
     if (p.contains('zee5')) return const Color(0xFF8230C6);
     if (p.contains('jiocinema')) return const Color(0xFFD80065);
-    if (p.contains('shortmax') || p.contains('reelshort') || p.contains('dramabox')) {
-      return const Color(0xFF7C4DFF);
-    }
     return const Color(0xFF00E5FF);
   }
 }
