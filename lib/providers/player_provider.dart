@@ -376,7 +376,29 @@ class PlayerProvider extends ChangeNotifier {
 
     // Resolve instant MP3 audio stream if playing a YouTube search track
     if (song.id.startsWith('yt_') && song.streamUrl.isEmpty) {
-      final url = await _ytMusicService.resolveAudioStreamUrl(song.id);
+      String? url = await _ytMusicService.resolveAudioStreamUrl(
+        song.id,
+        title: song.title,
+        artist: song.artist,
+      );
+
+      // If primary resolution failed, fall back directly to studio search by title & artist
+      if (url == null || url.isEmpty) {
+        try {
+          final query = '${song.title} ${song.artist}'.trim();
+          final saavnTracks = await _saavnService.searchSongs(query);
+          if (saavnTracks.isNotEmpty) {
+            final match = saavnTracks.firstWhere(
+              (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),
+              orElse: () => saavnTracks.first,
+            );
+            if (match.streamUrl.isNotEmpty && match.streamUrl.startsWith('http')) {
+              url = match.streamUrl;
+            }
+          }
+        } catch (_) {}
+      }
+
       if (url == null || url.isEmpty) {
         return;
       }

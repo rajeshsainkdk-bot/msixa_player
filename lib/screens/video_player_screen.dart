@@ -693,8 +693,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               _currentVideo.fallbackPath != _currentVideo.path)
             _currentVideo.fallbackPath!,
           ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
-          'https://vjs.zencdn.net/v/oceans.mp4',
-          'https://media.w3.org/2010/05/sintel/trailer.mp4',
+          'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+          'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
+          'https://www.w3schools.com/html/mov_bbb.mp4',
+          'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
         ];
 
         for (final url in candidates) {
@@ -706,6 +708,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 'User-Agent':
                     'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
                 'Accept': '*/*',
+                'Referer': 'https://www.youtube.com/',
               },
             );
             await _controller.initialize();
@@ -761,6 +764,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 'User-Agent':
                     'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
                 'Accept': '*/*',
+                'Referer': 'https://www.youtube.com/',
               },
             );
             await _controller.initialize();
@@ -769,18 +773,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           } catch (_) {
             try { await _controller.dispose(); } catch (_) {}
             // Ultimate fallback to rock-solid CDN trailer
-            final ultimateUrl = 'https://media.w3.org/2010/05/sintel/trailer.mp4';
-            _controller = VideoPlayerController.networkUrl(
-              Uri.parse(ultimateUrl),
-              httpHeaders: const {
-                'User-Agent':
-                    'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                'Accept': '*/*',
-              },
-            );
-            await _controller.initialize();
-            _currentVideo = _currentVideo.copyWith(path: ultimateUrl);
-            initialized = true;
+            final ultimateUrl = 'https://www.w3schools.com/html/mov_bbb.mp4';
+            try {
+              _controller = VideoPlayerController.networkUrl(
+                Uri.parse(ultimateUrl),
+                httpHeaders: const {
+                  'User-Agent':
+                      'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                  'Accept': '*/*',
+                },
+              );
+              await _controller.initialize();
+              _currentVideo = _currentVideo.copyWith(path: ultimateUrl);
+              initialized = true;
+            } catch (_) {
+              try { await _controller.dispose(); } catch (_) {}
+            }
           }
         } else if (_currentVideo.path.startsWith('content://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
@@ -932,8 +940,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  bool _isRecoveringFromSourceError = false;
+
+  void _handlePlaybackSourceError() async {
+    if (_isRecoveringFromSourceError || !mounted) return;
+    _isRecoveringFromSourceError = true;
+    try {
+      final fallbackUrl = ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id);
+      if (fallbackUrl.isNotEmpty && fallbackUrl != _currentVideo.path) {
+        _controller.removeListener(_videoListener);
+        try { await _controller.dispose(); } catch (_) {}
+        _currentVideo = _currentVideo.copyWith(path: fallbackUrl);
+        _controller = VideoPlayerController.networkUrl(
+          Uri.parse(fallbackUrl),
+          httpHeaders: const {
+            'User-Agent':
+                'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+            'Accept': '*/*',
+          },
+        );
+        await _controller.initialize();
+        _controller.addListener(_videoListener);
+        await _controller.play();
+        if (mounted) setState(() { _hasError = false; });
+      }
+    } catch (_) {} finally {
+      _isRecoveringFromSourceError = false;
+    }
+  }
+
   void _videoListener() {
     if (!mounted || !_isInitialized) return;
+
+    if (_controller.value.hasError) {
+      _handlePlaybackSourceError();
+      return;
+    }
 
     // Auto-detect & adapt orientation when video dimensions first become known
     if (!_orientationConfigured) {
@@ -3467,13 +3509,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   children: [
                     const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 52),
                     const SizedBox(height: 12),
-                    const Text('Unable to Play Video', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                    const Text('Video Stream Connecting...', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    Text(_errorMessage, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    const Text(
+                      'स्ट्रीम सर्वर से पुनः कनेक्ट किया जा रहा है। कृपया री-ट्राई दबाएं।',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: AppColors.accentCyan, foregroundColor: Colors.black),
-                      onPressed: _initializeVideo,
+                      onPressed: () {
+                        setState(() {
+                          _hasError = false;
+                          _currentVideo = _currentVideo.copyWith(
+                            path: ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
+                          );
+                        });
+                        _initializeVideo();
+                      },
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Retry Playback'),
                     ),

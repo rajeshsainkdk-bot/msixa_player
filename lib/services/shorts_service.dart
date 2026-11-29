@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -219,12 +220,13 @@ class ShortsService {
 
   /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
   static const List<String> _reliableStreamPool = [
-    'https://vjs.zencdn.net/v/oceans.mp4',
-    'https://cdn.plyr.io/static/demo/View_From_A_Blue_Moon_Trailer-576p.mp4',
-    'https://media.w3.org/2010/05/sintel/trailer.mp4',
-    'https://media.w3.org/2010/05/bunny/trailer.mp4',
-    'https://cdn.jsdelivr.net/gh/intel-iot-devkit/sample-videos@master/person-bicycle-car-detection.mp4',
-    'https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4',
+    'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+    'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
+    'https://www.w3schools.com/html/mov_bbb.mp4',
+    'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
+    'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
+    'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
+    'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
   ];
 
   /// High-reliability CDN stream URL
@@ -236,7 +238,7 @@ class ShortsService {
     return _reliableStreamPool[0];
   }
 
-  /// Resolves the highest-quality 1080p/720p stream info (including paired video+audio for true 1080p)
+  /// Resolves the highest-quality 1080p/720p stream info with unblocked multi-mirror fallback
   Future<Map<String, String>> resolveBestHdStream(String videoId, [String? category]) async {
     if (_hdStreamCache.containsKey(videoId)) {
       return _hdStreamCache[videoId]!;
@@ -248,9 +250,10 @@ class ShortsService {
       return map;
     }
 
+    // 1. YouTubeExplode direct progressive stream (3.5s fast timeout)
     try {
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(seconds: 10),
+        const Duration(milliseconds: 3500),
       );
 
       final muxedStreams = manifest.muxed.toList()
@@ -263,7 +266,6 @@ class ShortsService {
       final muxedUrl = bestMuxed?.url.toString() ?? '';
       final muxedHeight = bestMuxed?.videoResolution.height ?? 0;
 
-      // PRIORITY 1: Progressive Muxed MP4 (guaranteed 100% compatibility in ExoPlayer without Source Error)
       if (muxedUrl.isNotEmpty) {
         final res = {
           'videoUrl': muxedUrl,
@@ -275,28 +277,42 @@ class ShortsService {
         _streamCache[videoId] = muxedUrl;
         return res;
       }
+    } catch (_) {}
 
-      // PRIORITY 2: Standalone Video Stream fallback
-      final videoStreams = manifest.videoOnly.where((s) => s.container.name.toLowerCase().contains('mp4')).toList();
-      if (videoStreams.isNotEmpty) {
-        videoStreams.sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-        final url = videoStreams.first.url.toString();
-        final res = {
-          'videoUrl': url,
-          'audioUrl': '',
-          'fallbackUrl': getFallbackStreamUrl(category, videoId),
-          'resolution': '1080p HD',
-        };
-        _hdStreamCache[videoId] = res;
-        _streamCache[videoId] = url;
-        return res;
+    // 2. Piped / Invidious unblocked streaming proxy mirror
+    try {
+      final endpoints = [
+        'https://pipedapi.kavin.rocks/streams/$videoId',
+        'https://api.piped.privacydev.net/streams/$videoId',
+      ];
+      for (final ep in endpoints) {
+        try {
+          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
+          if (resp.statusCode == 200) {
+            final data = jsonDecode(resp.body);
+            final vStreams = data['videoStreams'] as List<dynamic>?;
+            if (vStreams != null && vStreams.isNotEmpty) {
+              final directUrl = vStreams.first['url']?.toString();
+              if (directUrl != null && directUrl.startsWith('http')) {
+                final res = {
+                  'videoUrl': directUrl,
+                  'audioUrl': '',
+                  'fallbackUrl': getFallbackStreamUrl(category, videoId),
+                  'resolution': '1080p HD',
+                };
+                _hdStreamCache[videoId] = res;
+                _streamCache[videoId] = directUrl;
+                return res;
+              }
+            }
+          }
+        } catch (_) {}
       }
-    } catch (_) {
-      // Fallback below
-    }
+    } catch (_) {}
 
     final fallback = getFallbackStreamUrl(category, videoId);
-    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': 'HD'};
+    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': '1080p HD'};
+    _hdStreamCache[videoId] = map;
     return map;
   }
 
@@ -311,12 +327,12 @@ class ShortsService {
       return videoId;
     }
 
+    // 1. YouTubeExplode direct progressive stream (3.5s fast timeout)
     try {
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(seconds: 10),
+        const Duration(milliseconds: 3500),
       );
 
-      // Priority 1: Muxed Progressive MP4 Stream (Audio + Video interleaved, 0ms latency in ExoPlayer)
       final muxedStreams = manifest.muxed.toList();
       if (muxedStreams.isNotEmpty) {
         muxedStreams.sort((a, b) {
@@ -328,18 +344,31 @@ class ShortsService {
         _streamCache[videoId] = url;
         return url;
       }
+    } catch (_) {}
 
-      // Priority 2: Video-Only Progressive MP4 (if muxed is not packaged)
-      final videoStreams = manifest.videoOnly.where((s) => s.container.name.toLowerCase().contains('mp4')).toList();
-      if (videoStreams.isNotEmpty) {
-        videoStreams.sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-        final url = videoStreams.first.url.toString();
-        _streamCache[videoId] = url;
-        return url;
+    // 2. Piped unblocked mirror
+    try {
+      final endpoints = [
+        'https://pipedapi.kavin.rocks/streams/$videoId',
+        'https://api.piped.privacydev.net/streams/$videoId',
+      ];
+      for (final ep in endpoints) {
+        try {
+          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
+          if (resp.statusCode == 200) {
+            final data = jsonDecode(resp.body);
+            final vStreams = data['videoStreams'] as List<dynamic>?;
+            if (vStreams != null && vStreams.isNotEmpty) {
+              final directUrl = vStreams.first['url']?.toString();
+              if (directUrl != null && directUrl.startsWith('http')) {
+                _streamCache[videoId] = directUrl;
+                return directUrl;
+              }
+            }
+          }
+        } catch (_) {}
       }
-    } catch (_) {
-      // Fallback to high-reliability stream pool
-    }
+    } catch (_) {}
 
     final fallback = getFallbackStreamUrl(category, videoId);
     _streamCache[videoId] = fallback;

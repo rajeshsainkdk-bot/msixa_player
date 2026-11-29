@@ -85,10 +85,19 @@ class AudioPlayerService {
     if (song.streamUrl.startsWith('assets/')) {
       return AudioSource.asset(song.streamUrl, tag: mediaItem);
     }
-    // 2. Online streaming URL
+    // 2. Online streaming URL with standard mobile browser headers to avoid 403 Forbidden
     if (song.streamUrl.startsWith('http://') || song.streamUrl.startsWith('https://')) {
       final safeUri = Uri.tryParse(song.streamUrl) ?? Uri.parse(Uri.encodeFull(song.streamUrl));
-      return AudioSource.uri(safeUri, tag: mediaItem);
+      return AudioSource.uri(
+        safeUri,
+        headers: const {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept': '*/*',
+          'Referer': 'https://www.youtube.com/',
+        },
+        tag: mediaItem,
+      );
     }
     // 3. Android Content Provider (Device storage)
     if (song.streamUrl.startsWith('content://')) {
@@ -106,13 +115,14 @@ class AudioPlayerService {
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     final currentToken = ++_sessionToken;
 
-    if (songs.isEmpty) return;
+    final validSongs = songs.where((s) => s.streamUrl.isNotEmpty).toList();
+    if (validSongs.isEmpty) return;
 
     // Check if the current queue already matches the requested songs
     final bool isSameQueue = _queue.isNotEmpty &&
-        _queue.length == songs.length &&
-        _queue.first.id == songs.first.id &&
-        _queue.last.id == songs.last.id;
+        _queue.length == validSongs.length &&
+        _queue.first.id == validSongs.first.id &&
+        _queue.last.id == validSongs.last.id;
 
     if (isSameQueue && _player.audioSource is ConcatenatingAudioSource) {
       _currentIndex = initialIndex.clamp(0, _queue.length - 1);
@@ -126,7 +136,7 @@ class AudioPlayerService {
       }
     }
 
-    _queue = List.from(songs);
+    _queue = List.from(validSongs);
     _currentIndex = initialIndex.clamp(0, _queue.isNotEmpty ? _queue.length - 1 : 0);
     if (_isShuffle) {
       _generateShuffleIndices();
@@ -166,6 +176,10 @@ class AudioPlayerService {
   }
 
   Future<void> playSong(Song song) async {
+    if (song.streamUrl.isEmpty) {
+      debugPrint('playSong: streamUrl is empty for ${song.title}');
+      return;
+    }
     final currentToken = ++_sessionToken;
 
     try {

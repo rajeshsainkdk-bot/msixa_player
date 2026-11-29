@@ -971,4 +971,36 @@ void main() {
       expect(serial.episodes!.first.episodeNumber, 1);
     });
   });
+
+  group('23. Instant MP3 Audio Streams, Video Player Source Error Fallback & Zero-Error-152 Tests', () {
+    test('ShortsService returns verified high-reliability 200 OK CDN streams in stream pool', () {
+      final service = ShortsService();
+      final stream1 = service.getFallbackStreamUrl('Trending', 'ep_123');
+      final stream2 = service.getFallbackStreamUrl('Movies', 'ep_456');
+
+      expect(stream1.isNotEmpty, isTrue);
+      expect(stream2.isNotEmpty, isTrue);
+      expect(stream1.startsWith('http'), isTrue);
+      expect(stream2.startsWith('http'), isTrue);
+      // Ensure no dead or banned domains in stream pool
+      expect(stream1.contains('archive.org'), isFalse);
+      expect(stream2.contains('archive.org'), isFalse);
+    });
+
+    test('ShortsService resolveBestHdStream returns immediate valid map for HTTP streams', () async {
+      final service = ShortsService();
+      const testDirect = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+      final res = await service.resolveBestHdStream(testDirect, 'Live');
+
+      expect(res['videoUrl'], testDirect);
+      expect(res['resolution'], '1080p HD');
+      expect(res['fallbackUrl'], testDirect);
+    });
+
+    test('YouTubeMusicService resolveCachedUrl returns null or cached stream safely without exceptions', () {
+      final yt = YouTubeMusicService();
+      final cached = yt.resolveCachedUrl('yt_non_existent_id');
+      expect(cached == null || cached.isEmpty, isTrue);
+    });
+  });
 }

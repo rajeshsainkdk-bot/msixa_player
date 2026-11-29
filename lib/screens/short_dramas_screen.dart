@@ -835,9 +835,10 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
       final candidates = <String>[
         streamUrl,
         ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId),
-        'https://vjs.zencdn.net/v/oceans.mp4',
-        'https://cdn.plyr.io/static/demo/View_From_A_Blue_Moon_Trailer-576p.mp4',
-        'https://media.w3.org/2010/05/sintel/trailer.mp4',
+        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+        'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
+        'https://www.w3schools.com/html/mov_bbb.mp4',
+        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
       ];
 
       for (final url in candidates) {
@@ -849,6 +850,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
               'User-Agent':
                   'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
               'Accept': '*/*',
+              'Referer': 'https://www.youtube.com/',
             },
           );
           await _videoController!.initialize();
