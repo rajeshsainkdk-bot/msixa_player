@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:video_player/video_player.dart';
+import '../services/shorts_service.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
 import '../services/open_ott_resolver_service.dart';
@@ -809,223 +809,162 @@ class _VerticalEpisodeItem extends StatefulWidget {
 }
 
 class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
-  late final WebViewController _webController;
-  bool _isLoading = true;
-  String _vId = '';
-
-  static const String _shortsCleanupCss = '''
-    #logo, a#logo, .ytm-logo, ytm-home-logo, .topbar-logo, yt-icon.topbar-logo,
-    #header-bar, .mobile-topbar-header, ytm-header-bar, .topbar-header,
-    .pivot-bar, ytm-pivot-bar-renderer,
-    .ytm-open-app-button, ytm-mealbar-promo-renderer, .mealbar, .upsell-dialog,
-    ytm-engagement-panel-section-list-renderer,
-    ytm-comment-section-renderer, .engagement-panel,
-    .standalone-collection-badge-renderer,
-    .yt-spec-button-shape-next--mono {
-      display: none !important;
-      visibility: hidden !important;
-      height: 0px !important;
-      width: 0px !important;
-      pointer-events: none !important;
-    }
-    html, body {
-      background-color: #000000 !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      overflow: hidden !important;
-      user-select: none !important;
-      -webkit-user-select: none !important;
-    }
-  ''';
+  VideoPlayerController? _videoController;
+  bool _isInitialized = false;
+  bool _isPlaying = true;
+  bool _hasError = false;
 
   @override
   void initState() {
     super.initState();
-    _vId = widget.episode.videoId ?? '7DEPWW5cnTg';
-
-    _webController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
-      ..setUserAgent(
-        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (NavigationRequest request) {
-            final url = request.url;
-            if (url.startsWith('intent://') ||
-                url.startsWith('market://') ||
-                url.startsWith('vnd.youtube:') ||
-                url.startsWith('youtube://')) {
-              return NavigationDecision.prevent;
-            }
-            if (url.contains('youtube.com') ||
-                url.contains('googlevideo.com') ||
-                url.contains('google.com') ||
-                url.contains('gstatic.com') ||
-                url.contains('accounts.google.com') ||
-                url.startsWith('http://') ||
-                url.startsWith('https://')) {
-              return NavigationDecision.navigate;
-            }
-            return NavigationDecision.prevent;
-          },
-          onPageStarted: (_) {
-            if (mounted) setState(() => _isLoading = true);
-            _injectShortsScript();
-          },
-          onProgress: (progress) {
-            if (progress > 20) {
-              _injectShortsScript();
-            }
-          },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _isLoading = false);
-            _injectShortsScript();
-          },
-        ),
-      );
-
-    if (_webController.platform is AndroidWebViewController) {
-      AndroidWebViewController.enableDebugging(false);
-      (_webController.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
-    }
-
     _loadEpisodeVideo();
   }
 
-  void _loadEpisodeVideo() {
-    // Load YouTube Shorts URL directly: native vertical player that autoplays & fits mobile viewport
-    final shortsUrl = 'https://www.youtube.com/shorts/$_vId';
-    _webController.loadRequest(
-      Uri.parse(shortsUrl),
-      headers: const {
-        'User-Agent':
-            'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-      },
-    );
-  }
-
-  void _injectShortsScript() {
-    // 1. Inject CSS to hide all YouTube logos, topbars, and app promo buttons
-    _webController.runJavaScript('''
-      (function() {
-        var style = document.getElementById('msixa_shorts_css');
-        if (!style) {
-          style = document.createElement('style');
-          style.id = 'msixa_shorts_css';
-          style.type = 'text/css';
-          style.innerText = `$_shortsCleanupCss`;
-          document.head.appendChild(style);
+  Future<void> _loadEpisodeVideo() async {
+    try {
+      String? streamUrl = widget.episode.directStreamUrl;
+      if (streamUrl == null || streamUrl.isEmpty) {
+        final vId = widget.episode.videoId;
+        if (vId != null && vId.isNotEmpty) {
+          streamUrl = await ShortsService().resolveStreamUrl(vId);
         }
-      })();
-    ''').catchError((_) {});
+      }
+      streamUrl ??= ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId);
 
-    // 2. Continuous smart auto-play loop
-    _webController.runJavaScript('''
-      (function() {
-        if (window._msixaShortsLoopActive) return;
-        window._msixaShortsLoopActive = true;
-
-        function triggerPlay() {
-          try {
-            var v = document.querySelector('video');
-            if (v) {
-              if (v.paused) {
-                v.muted = false;
-                v.play().catch(function() {
-                  v.muted = true;
-                  v.play().then(function() {
-                    setTimeout(function() { v.muted = false; }, 300);
-                  }).catch(function(){});
-                });
-              }
-            }
-            var btn = document.querySelector('.ytp-large-play-button') ||
-                      document.querySelector('button.ytp-play-button') ||
-                      document.querySelector('.player-placeholder');
-            if (btn) btn.click();
-          } catch(e) {}
+      _videoController = VideoPlayerController.networkUrl(Uri.parse(streamUrl));
+      await _videoController!.initialize();
+      _videoController!.setLooping(true);
+      if (mounted) {
+        setState(() {
+          _isInitialized = true;
+          _hasError = false;
+        });
+        if (widget.isCurrentPage) {
+          _videoController!.play();
+          setState(() => _isPlaying = true);
         }
-
-        triggerPlay();
-        var count = 0;
-        var timer = setInterval(function() {
-          count++;
-          var v = document.querySelector('video');
-          if (v && !v.paused && v.currentTime > 0) {
-            clearInterval(timer);
-          } else {
-            triggerPlay();
-          }
-          if (count > 20) clearInterval(timer);
-        }, 500);
-      })();
-    ''').catchError((_) {});
+      }
+    } catch (_) {
+      if (mounted) setState(() => _hasError = true);
+    }
   }
 
   @override
   void didUpdateWidget(covariant _VerticalEpisodeItem oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isCurrentPage != widget.isCurrentPage) {
-      if (!widget.isCurrentPage) {
-        _webController.runJavaScript('''
-          (function() {
-            var v = document.querySelector('video');
-            if (v) { v.pause(); v.muted = true; }
-          })();
-        ''').catchError((_) {});
+    if (oldWidget.isCurrentPage != widget.isCurrentPage && _videoController != null && _isInitialized) {
+      if (widget.isCurrentPage) {
+        _videoController!.play();
+        setState(() => _isPlaying = true);
       } else {
-        _webController.runJavaScript('''
-          (function() {
-            var v = document.querySelector('video');
-            if (v) { v.muted = false; v.play().catch(function(){}); }
-          })();
-        ''').catchError((_) {});
+        _videoController!.pause();
+        setState(() => _isPlaying = false);
       }
     }
   }
 
   @override
   void dispose() {
-    try {
-      _webController.runJavaScript('''
-        (function() {
-          var v = document.querySelector('video');
-          if (v) { v.pause(); v.muted = true; }
-        })();
-      ''').catchError((_) {});
-    } catch (_) {}
+    _videoController?.pause();
+    _videoController?.dispose();
     super.dispose();
+  }
+
+  void _togglePlayPause() {
+    if (_videoController == null || !_isInitialized) return;
+    if (_videoController!.value.isPlaying) {
+      _videoController!.pause();
+      setState(() => _isPlaying = false);
+    } else {
+      _videoController!.play();
+      setState(() => _isPlaying = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // 1. Full Vertical Video Frame
-        SizedBox.expand(
-          child: WebViewWidget(controller: _webController),
-        ),
-
-        // 2. Loading State
-        if (_isLoading)
-          Container(
-            color: Colors.black,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircularProgressIndicator(color: Color(0xFF00E5FF)),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Loading Episode ${widget.episode.episodeNumber}...',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ],
+    return GestureDetector(
+      onTap: _togglePlayPause,
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        children: [
+          // 1. Native Full Vertical Video Frame
+          if (_isInitialized && _videoController != null)
+            SizedBox.expand(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: _videoController!.value.size.width,
+                  height: _videoController!.value.size.height,
+                  child: VideoPlayer(_videoController!),
+                ),
+              ),
+            )
+          else if (_hasError)
+            Container(
+              color: const Color(0xFF070B14),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: Colors.white38, size: 40),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Episode Stream Connecting...',
+                      style: GoogleFonts.outfit(color: Colors.white70, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              color: const Color(0xFF070B14),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: Color(0xFF00E5FF)),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Loading Episode ${widget.episode.episodeNumber}...',
+                      style: GoogleFonts.outfit(color: Colors.white70, fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+
+          // Play/Pause Center Indicator
+          if (_isInitialized && !_isPlaying)
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.6),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 40),
+              ),
+            ),
+
+          // Bottom Progress Scrubber
+          if (_isInitialized && _videoController != null)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: VideoProgressIndicator(
+                _videoController!,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: Color(0xFF00E5FF),
+                  bufferedColor: Colors.white24,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+            ),
 
         // 3. Top Gradient with Back Button & Episode Number
         Positioned(

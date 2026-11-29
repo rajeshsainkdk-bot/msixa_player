@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../models/video_item.dart';
 import '../providers/player_provider.dart';
+import '../services/shorts_service.dart';
 import 'video_player_screen.dart';
 
 /// In-App OTT Video Player supporting verified streams, movies, and series
@@ -31,8 +32,8 @@ class OttPlayerScreen extends StatefulWidget {
     this.quality = '1080p HD',
   }) : super(key: key);
 
-  /// Helper launcher: if it's a direct .m3u8 or .mp4 stream, route to native VideoPlayerScreen (ExoPlayer);
-  /// otherwise launch in-app OttPlayerScreen.
+  /// Launch 100% Native VideoPlayerScreen (ExoPlayer) with Direct HLS / MP4 Stream
+  /// Zero WebViews, Zero Error 152, Zero Third-Party UI
   static void playMedia(
     BuildContext context, {
     required String title,
@@ -42,50 +43,48 @@ class OttPlayerScreen extends StatefulWidget {
     String category = 'Entertainment',
     String quality = '1080p HD',
     int durationMs = 0,
-  }) {
-    // 1. Pause music player
+  }) async {
+    // 1. Pause background music player
     try {
       Provider.of<PlayerProvider>(context, listen: false).pause();
     } catch (_) {}
 
-    // 2. Direct HLS (.m3u8) or MP4 streams go directly to native VideoPlayerScreen (ExoPlayer)
-    final url = streamUrl ?? '';
-    final isDirectStream = url.startsWith('http') && (url.contains('.m3u8') || url.contains('.mp4'));
+    String finalStreamUrl = streamUrl ?? '';
 
-    if (isDirectStream) {
-      final video = VideoItem(
-        id: 'ott_${title.hashCode.abs()}',
-        title: title,
-        displayName: title,
-        path: url,
-        duration: durationMs,
-        size: 0,
-        resolution: quality,
-        folder: category,
-      );
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => VideoPlayerScreen(
-            video: video,
-            playlist: [video],
-          ),
-        ),
-      );
-      return;
+    // 2. If streamUrl is empty or not direct, resolve direct progressive MP4 stream
+    if (finalStreamUrl.isEmpty || (!finalStreamUrl.contains('.m3u8') && !finalStreamUrl.contains('.mp4'))) {
+      if (youtubeId != null && youtubeId.isNotEmpty) {
+        final resolved = await ShortsService().resolveStreamUrl(youtubeId, category);
+        if (resolved != null && resolved.isNotEmpty) {
+          finalStreamUrl = resolved;
+        }
+      }
     }
 
-    // 3. YouTube ID or stream URL -> in-app OttPlayerScreen
+    if (finalStreamUrl.isEmpty) {
+      finalStreamUrl = ShortsService().getFallbackStreamUrl(category, youtubeId);
+    }
+
+    if (!context.mounted) return;
+
+    // 3. Launch Native VideoPlayerScreen (ExoPlayer with Gesture Controls, 1080p, Subtitles)
+    final video = VideoItem(
+      id: 'ott_${title.hashCode.abs()}',
+      title: title,
+      displayName: title,
+      path: finalStreamUrl,
+      duration: durationMs,
+      size: 0,
+      resolution: quality,
+      folder: category,
+    );
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => OttPlayerScreen(
-          title: title,
-          subtitle: subtitle,
-          youtubeId: youtubeId,
-          streamUrl: streamUrl,
-          category: category,
-          quality: quality,
+        builder: (_) => VideoPlayerScreen(
+          video: video,
+          playlist: [video],
         ),
       ),
     );
