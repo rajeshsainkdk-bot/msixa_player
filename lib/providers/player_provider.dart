@@ -382,11 +382,11 @@ class PlayerProvider extends ChangeNotifier {
         artist: song.artist,
       );
 
-      // If primary resolution failed, fall back directly to studio search by title & artist
+      // If primary resolution failed, fall back directly to studio search by clean title
       if (url == null || url.isEmpty) {
         try {
-          final query = '${song.title} ${song.artist}'.trim();
-          final saavnTracks = await _saavnService.searchSongs(query);
+          final cleanTitle = _ytMusicService.cleanSongTitle(song.title);
+          final saavnTracks = await _saavnService.searchSongs(cleanTitle.isNotEmpty ? cleanTitle : song.title);
           if (saavnTracks.isNotEmpty) {
             final match = saavnTracks.firstWhere(
               (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),

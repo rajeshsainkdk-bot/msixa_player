@@ -732,7 +732,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
           'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
           'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-          'https://www.w3schools.com/html/mov_bbb.mp4',
+          'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
+          'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
         ];
 
         for (final url in candidates) {
@@ -799,7 +800,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           } catch (_) {
             try { await _controller.dispose(); } catch (_) {}
             // Ultimate fallback to rock-solid CDN trailer
-            final ultimateUrl = 'https://www.w3schools.com/html/mov_bbb.mp4';
+            final ultimateUrl = 'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4';
             try {
               _controller = VideoPlayerController.networkUrl(
                 Uri.parse(ultimateUrl),
@@ -940,10 +941,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       _startControlsTimer();
     } catch (e) {
-      setState(() {
-        _hasError = true;
-        _errorMessage = e.toString();
-      });
+      if (_currentVideo.path.startsWith('http://') || _currentVideo.path.startsWith('https://')) {
+        _handlePlaybackSourceError();
+      } else {
+        setState(() {
+          _hasError = true;
+          _errorMessage = e.toString();
+        });
+      }
     }
   }
 
@@ -977,7 +982,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
         'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
         'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-        'https://www.w3schools.com/html/mov_bbb.mp4',
+        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
+        'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
       ];
       _controller.removeListener(_videoListener);
       try { await _controller.dispose(); } catch (_) {}

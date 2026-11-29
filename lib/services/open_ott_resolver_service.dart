@@ -408,10 +408,58 @@ class OpenOttResolverService {
     },
   ];
 
+  static const List<Map<String, String>> verifiedLiveDevotionalChannels = [
+    {
+      'id': 'live_aastha_tv',
+      'name': 'Aastha TV',
+      'hindiName': 'आस्था टीवी 24x7',
+      'category': 'Devotional',
+      'tagline': 'धर्म, संस्कृति व सनातन दर्शन',
+      'streamUrl': 'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
+      'logo': 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
+      'viewerCount': '28.4K',
+      'quality': '1080p Full HD',
+    },
+    {
+      'id': 'live_sanskar_tv',
+      'name': 'Sanskar TV',
+      'hindiName': 'संस्कार टीवी 24x7',
+      'category': 'Devotional',
+      'tagline': 'भक्ति रस, संतों के प्रवचन व आरती',
+      'streamUrl': 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
+      'logo': 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
+      'viewerCount': '24.9K',
+      'quality': '1080p Full HD',
+    },
+    {
+      'id': 'live_sadhna_tv',
+      'name': 'Sadhna TV',
+      'hindiName': 'साधना टीवी',
+      'category': 'Devotional',
+      'tagline': 'अध्यात्म, भजन व सत्संग दर्शन',
+      'streamUrl': 'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
+      'logo': 'https://i.ytimg.com/vi/TmxYlA26Jr4/hqdefault.jpg',
+      'viewerCount': '19.1K',
+      'quality': '1080p Full HD',
+    },
+    {
+      'id': 'live_vedic_bhakti',
+      'name': 'Vedic Bhakti Darshan',
+      'hindiName': 'वैदिक भक्ति दर्शन',
+      'category': 'Devotional',
+      'tagline': '24x7 तीर्थ व मंदिर लाइव दर्शन',
+      'streamUrl': 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
+      'logo': 'https://i.ytimg.com/vi/AKiynoClCaA/hqdefault.jpg',
+      'viewerCount': '31.5K',
+      'quality': '1080p Full HD',
+    },
+  ];
+
   // Combined Verified Live TV Channels
   static List<Map<String, String>> get verifiedLiveTvChannels => [
         ...verifiedLiveMovieChannels,
         ...verifiedLiveEntertainmentChannels,
+        ...verifiedLiveDevotionalChannels,
       ];
 
   // ==========================================

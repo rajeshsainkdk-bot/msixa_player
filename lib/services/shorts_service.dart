@@ -227,8 +227,8 @@ class ShortsService {
     'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
     'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
     'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-    'https://www.w3schools.com/html/mov_bbb.mp4',
     'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
+    'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
   ];
 
   /// High-reliability CDN stream URL

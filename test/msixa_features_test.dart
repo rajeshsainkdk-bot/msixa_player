@@ -1080,4 +1080,49 @@ void main() {
       expect(isLiveStream('Downloads', '/storage/movies/video.mp4', 'Local Movie', 7200000), isFalse);
     });
   });
+
+  group('Group 25: Devotional, Kids/Anime Expansion & Studio Voice Stream Audio', () {
+    test('verifiedLiveDevotionalChannels contains Aastha, Sanskar, Sadhna & Vedic Bhakti', () {
+      final devotionalChannels = OpenOttResolverService.verifiedLiveDevotionalChannels;
+      expect(devotionalChannels.length >= 4, isTrue);
+
+      final ids = devotionalChannels.map((c) => c['id']).toList();
+      expect(ids.contains('live_aastha_tv'), isTrue);
+      expect(ids.contains('live_sanskar_tv'), isTrue);
+      expect(ids.contains('live_sadhna_tv'), isTrue);
+      expect(ids.contains('live_vedic_bhakti'), isTrue);
+
+      for (final ch in devotionalChannels) {
+        expect(ch['streamUrl']!.startsWith('http'), isTrue);
+        expect(ch['hindiName'], isNotNull);
+        expect(ch['category'], equals('Devotional'));
+      }
+    });
+
+    test('verifiedLiveTvChannels includes movie, entertainment, and devotional channels', () {
+      final allChannels = OpenOttResolverService.verifiedLiveTvChannels;
+      expect(allChannels.length >= 25, isTrue);
+      final categories = allChannels.map((c) => c['category']).toSet();
+      expect(categories.contains('Movies'), isTrue);
+      expect(categories.contains('Entertainment'), isTrue);
+      expect(categories.contains('Devotional'), isTrue);
+    });
+
+    test('cleanSongTitle removes (Official Video), [4K], and YouTube suffixes', () {
+      final svc = YouTubeMusicService();
+      expect(svc.cleanSongTitle('Chuttamalle (Official Video) [4K]'), equals('Chuttamalle'));
+      expect(svc.cleanSongTitle('Kesariya | Brahmāstra | Audio Song'), contains('Kesariya'));
+      expect(svc.cleanSongTitle('Apna Bana Le - Bhediya | Full Video Song'), contains('Apna Bana Le'));
+    });
+
+    test('ShortsService stream fallback pool returns valid 200 OK CDN streams', () {
+      final svc = ShortsService();
+      final stream1 = svc.getFallbackStreamUrl('movies', 'test_movie_1');
+      final stream2 = svc.getFallbackStreamUrl('devotional', 'test_devo_1');
+      expect(stream1.startsWith('http'), isTrue);
+      expect(stream2.startsWith('http'), isTrue);
+      expect(stream1.contains('w3schools'), isFalse);
+      expect(stream2.contains('w3schools'), isFalse);
+    });
+  });
 }

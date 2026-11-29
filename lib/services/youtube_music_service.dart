@@ -123,12 +123,36 @@ class YouTubeMusicService {
     if (title != null && title.trim().isNotEmpty) {
       try {
         final cleanTitle = cleanSongTitle(title);
-        final searchQuery = artist != null && artist.isNotEmpty && !artist.toLowerCase().contains('unknown')
-            ? '$cleanTitle $artist'
-            : cleanTitle;
-        final saavnResults = await JioSaavnService()
-            .searchSongs(searchQuery)
+        // Sanitize artist: strip channel names like T-Series, VEVO, Official, etc.
+        String sanitizedArtist = '';
+        if (artist != null && artist.isNotEmpty) {
+          final aLower = artist.toLowerCase();
+          if (!aLower.contains('unknown') &&
+              !aLower.contains('vevo') &&
+              !aLower.contains('t-series') &&
+              !aLower.contains('tseries') &&
+              !aLower.contains('zee music') &&
+              !aLower.contains('sony') &&
+              !aLower.contains('yrf') &&
+              !aLower.contains('tips') &&
+              !aLower.contains('speed records') &&
+              !aLower.contains('official') &&
+              !aLower.contains('channel')) {
+            sanitizedArtist = artist.trim();
+          }
+        }
+
+        // Search JioSaavn by cleanTitle first (most accurate for Hindi & regional tracks)
+        var saavnResults = await JioSaavnService()
+            .searchSongs(cleanTitle)
             .timeout(const Duration(milliseconds: 2500));
+
+        // If not found and sanitized artist exists, retry with cleanTitle + artist
+        if (saavnResults.isEmpty && sanitizedArtist.isNotEmpty) {
+          saavnResults = await JioSaavnService()
+              .searchSongs('$cleanTitle $sanitizedArtist')
+              .timeout(const Duration(milliseconds: 2500));
+        }
 
         if (saavnResults.isNotEmpty) {
           final bestMatch = saavnResults.firstWhere(

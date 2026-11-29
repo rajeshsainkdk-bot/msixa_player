@@ -88,13 +88,14 @@ class AudioPlayerService {
     // 2. Online streaming URL with standard mobile browser headers to avoid 403 Forbidden
     if (song.streamUrl.startsWith('http://') || song.streamUrl.startsWith('https://')) {
       final safeUri = Uri.tryParse(song.streamUrl) ?? Uri.parse(Uri.encodeFull(song.streamUrl));
+      final isYt = song.streamUrl.contains('googlevideo.com') || song.streamUrl.contains('youtube.com');
       return AudioSource.uri(
         safeUri,
-        headers: const {
+        headers: {
           'User-Agent':
               'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
           'Accept': '*/*',
-          'Referer': 'https://www.youtube.com/',
+          if (isYt) 'Referer': 'https://www.youtube.com/',
         },
         tag: mediaItem,
       );
