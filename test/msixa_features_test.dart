@@ -25,6 +25,7 @@ import 'package:msixa_player/widgets/shorts_feed_view.dart';
 import 'package:msixa_player/services/open_ott_resolver_service.dart';
 import 'package:msixa_player/services/youtube_music_service.dart';
 import 'package:msixa_player/widgets/search_results_unified_widget.dart';
+import 'package:msixa_player/screens/entertainment_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -878,6 +879,96 @@ void main() {
       expect(item.series.id, drama.id);
       expect(item.episode.episodeNumber, 1);
       expect(item.episodeIndex, 0);
+    });
+  });
+
+  group('22. Live Movie Channels, Category-Wise Hindi Cinema & Free Serials Tests', () {
+    test('OpenOttResolverService provides active verified live movie channels', () {
+      final movieChannels = OpenOttResolverService.verifiedLiveMovieChannels;
+      expect(movieChannels.isNotEmpty, isTrue);
+      expect(movieChannels.length >= 5, isTrue);
+
+      for (final ch in movieChannels) {
+        expect(ch['id'], isNotNull);
+        expect(ch['name'], isNotNull);
+        expect(ch['hindiName'], isNotNull);
+        expect(ch['streamUrl'], isNotNull);
+        expect(ch['streamUrl']!.contains('.m3u8'), isTrue);
+        expect(ch['category'], 'Movies');
+        expect(ch['quality'], isNotNull);
+      }
+
+      final channelIds = movieChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_b4u_movies_hd'), isTrue);
+      expect(channelIds.contains('live_b4u_kadak_hd'), isTrue);
+      expect(channelIds.contains('live_cinema_tv_hd'), isTrue);
+      expect(channelIds.contains('live_goldmines_movies'), isTrue);
+      expect(channelIds.contains('live_shemaroo_filmi_gaane'), isTrue);
+    });
+
+    test('OpenOttResolverService provides verified entertainment and daily serials channels', () {
+      final movieChannels = OpenOttResolverService.verifiedLiveMovieChannels;
+      final entChannels = OpenOttResolverService.verifiedLiveEntertainmentChannels;
+      expect(entChannels.isNotEmpty, isTrue);
+
+      final entIds = entChannels.map((c) => c['id']).toList();
+      expect(entIds.contains('live_shemaroo_tv_hd'), isTrue);
+      expect(entIds.contains('live_shemaroo_umang_hd'), isTrue);
+
+      final allTv = OpenOttResolverService.verifiedLiveTvChannels;
+      expect(allTv.length, movieChannels.length + entChannels.length);
+    });
+
+    test('EntertainmentTitle supports subCategory for movies and TV serials', () {
+      const movie = EntertainmentTitle(
+        id: 'test_movie',
+        title: 'Kantara',
+        hindiTitle: 'कांतारा',
+        category: 'movies',
+        subCategory: 'action',
+        categoryLabel: 'एक्शन ब्लॉकबस्टर',
+        tagline: 'When faith challenges pride',
+        description: 'Action thriller in forest village',
+        cast: 'Rishab Shetty',
+        director: 'Rishab Shetty',
+        posterUrl: 'https://example.com/poster.jpg',
+        bannerUrl: 'https://example.com/banner.jpg',
+      );
+
+      expect(movie.subCategory, 'action');
+      expect(movie.category, 'movies');
+      expect(movie.providerName, 'MSIXA Stream');
+
+      const serial = EntertainmentTitle(
+        id: 'test_serial',
+        title: 'Taarak Mehta Ka Ooltah Chashmah',
+        hindiTitle: 'तारक मेहता का उल्टा चश्मा',
+        category: 'tv_shows',
+        subCategory: 'serials',
+        categoryLabel: 'डेली कॉमेडी शो',
+        tagline: 'हंसते रहो',
+        description: 'Gokuldham society',
+        cast: 'Dilip Joshi',
+        director: 'Malav Rajda',
+        posterUrl: 'https://example.com/poster.jpg',
+        bannerUrl: 'https://example.com/banner.jpg',
+        episodes: [
+          EntertainmentEpisode(
+            episodeNumber: 1,
+            title: 'Ep 1: Diwali Celebration',
+            hindiTitle: 'एपिसोड 1: दिवाली',
+            duration: '22m 10s',
+            description: 'Diwali',
+            thumbnailUrl: 'https://example.com/thumb.jpg',
+            videoId: 'vid1',
+          ),
+        ],
+      );
+
+      expect(serial.subCategory, 'serials');
+      expect(serial.episodes, isNotNull);
+      expect(serial.episodes!.length, 1);
+      expect(serial.episodes!.first.episodeNumber, 1);
     });
   });
 }
