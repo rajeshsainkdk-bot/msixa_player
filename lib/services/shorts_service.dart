@@ -221,9 +221,6 @@ class ShortsService {
   /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
   static const List<String> _reliableStreamPool = [
     'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-    'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
     'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
   ];
 

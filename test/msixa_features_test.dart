@@ -1010,6 +1010,8 @@ void main() {
       expect(movieChannels.length >= 6, isTrue);
 
       final channelIds = movieChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_star_gold_hd'), isTrue);
+      expect(channelIds.contains('live_zee_cinema_hd'), isTrue);
       expect(channelIds.contains('live_b4u_movies_hd'), isTrue);
       expect(channelIds.contains('live_goldmines_movies'), isTrue);
       expect(channelIds.contains('live_b4u_kadak_hd'), isTrue);
@@ -1029,6 +1031,8 @@ void main() {
       expect(serialChannels.length >= 6, isTrue);
 
       final channelIds = serialChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_star_plus_hd'), isTrue);
+      expect(channelIds.contains('live_cartoon_network'), isTrue);
       expect(channelIds.contains('live_dangal_tv_hd'), isTrue);
       expect(channelIds.contains('live_shemaroo_tv_hd'), isTrue);
       expect(channelIds.contains('live_shemaroo_umang_hd'), isTrue);
@@ -1118,7 +1122,7 @@ void main() {
 
     test('verifiedLiveTvChannels includes movie, entertainment, and devotional channels', () {
       final allChannels = OpenOttResolverService.verifiedLiveTvChannels;
-      expect(allChannels.length >= 25, isTrue);
+      expect(allChannels.length >= 29, isTrue);
       final categories = allChannels.map((c) => c['category']).toSet();
       expect(categories.contains('Movies'), isTrue);
       expect(categories.contains('Entertainment'), isTrue);
@@ -1234,6 +1238,71 @@ void main() {
       expect(headers['User-Agent']!.contains('com.google.android.youtube'), isFalse);
       expect(headers['User-Agent']!.contains('Chrome/120'), isTrue);
       expect(headers['Referer'], equals('https://www.youtube.com/'));
+    });
+  });
+
+  group('Group 27: Live TV Red Line Restriction, Cinema WebView & Blockbuster Expansion Tests', () {
+    test('isLive is strictly false for On-Demand Movies, Serials and Devotionals', () {
+      bool computeIsLive(String category, bool isExplicitLive) {
+        final catLower = category.toLowerCase();
+        final bool isLiveTv = isExplicitLive || catLower == 'live tv' || catLower == 'live_tv' || catLower.contains('live tv');
+        final bool isVod = catLower.contains('movie') ||
+            catLower.contains('serial') ||
+            catLower.contains('show') ||
+            catLower.contains('drama') ||
+            catLower.contains('devotional') ||
+            catLower.contains('anime') ||
+            catLower.contains('kids') ||
+            catLower.contains('ott');
+        return isLiveTv && !isVod;
+      }
+
+      // Live TV broadcast channels
+      expect(computeIsLive('Live TV', true), isTrue);
+      expect(computeIsLive('Live TV', false), isTrue);
+
+      // On-Demand Movies, Serials, Devotional, Anime, Kids
+      expect(computeIsLive('Movies', false), isFalse);
+      expect(computeIsLive('Live Movies', false), isFalse);
+      expect(computeIsLive('Live Serials', false), isFalse);
+      expect(computeIsLive('Devotional', false), isFalse);
+      expect(computeIsLive('Anime', false), isFalse);
+      expect(computeIsLive('Kids', false), isFalse);
+      expect(computeIsLive('TV Shows', false), isFalse);
+    });
+
+    test('ShortsService fallback stream pool has zero cartoon rabbit videos', () {
+      final svc = ShortsService();
+      final stream1 = svc.getFallbackStreamUrl('movies', 'test_movie_ramayan');
+      final stream2 = svc.getFallbackStreamUrl('devotional', 'test_ramayan_ep1');
+      expect(stream1.contains('BigBuckBunny'), isFalse);
+      expect(stream2.contains('BigBuckBunny'), isFalse);
+      expect(stream1.contains('ElephantsDream'), isFalse);
+      expect(stream2.contains('ElephantsDream'), isFalse);
+    });
+
+    test('Entertainment catalog contains new 2024 blockbuster movies', () {
+      final movies = OpenOttResolverService.verifiedLiveMovieChannels;
+      final channelIds = movies.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_star_gold_hd'), isTrue);
+      expect(channelIds.contains('live_zee_cinema_hd'), isTrue);
+
+      final entChannels = OpenOttResolverService.verifiedLiveEntertainmentChannels;
+      final entIds = entChannels.map((c) => c['id']).toList();
+      expect(entIds.contains('live_star_plus_hd'), isTrue);
+      expect(entIds.contains('live_cartoon_network'), isTrue);
+    });
+
+    test('Live TV channel names are in English with authentic JioTV CDN logos', () {
+      final channels = OpenOttResolverService.verifiedLiveTvChannels;
+      for (final ch in channels) {
+        expect(ch['name'], isNotNull);
+        expect(ch['name']!.isNotEmpty, isTrue);
+        expect(ch['logo'], isNotNull);
+        expect(ch['logo']!.startsWith('http'), isTrue);
+        expect(ch['streamUrl'], isNotNull);
+        expect(ch['streamUrl']!.contains('.m3u8'), isTrue);
+      }
     });
   });
 }

@@ -198,6 +198,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _showShortcuts = true;
   bool _isQuickActionsExpanded = false;
   bool _showVideoDisplay = true;
+  bool _isDisposed = false;
   bool _orientationConfigured = false;
 
   // MX Floating Top Pill HUD
@@ -248,20 +249,27 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return false;
   }
 
-  /// Whether current video is a Live TV / Live Streaming broadcast
+  /// Whether current video is an actual Live TV broadcast channel
   bool get _isLiveStream {
-    if (_currentVideo.isLive) return true;
+    // Only true if explicitly marked as isLive on the VideoItem
+    if (!_currentVideo.isLive) return false;
     final folder = _currentVideo.folder.toLowerCase();
-    final path = _currentVideo.path.toLowerCase();
+    // Exclude all On-Demand (VOD) entertainment categories
+    if (folder.contains('movie') ||
+        folder.contains('serial') ||
+        folder.contains('show') ||
+        folder.contains('drama') ||
+        folder.contains('devotional') ||
+        folder.contains('anime') ||
+        folder.contains('kids') ||
+        folder.contains('ott')) {
+      return false;
+    }
     final title = _currentVideo.title.toLowerCase();
-    return folder.contains('live') ||
-        folder.contains('tv') ||
-        folder.contains('channel') ||
-        title.contains('live') ||
-        title.contains('24x7') ||
-        (path.contains('.m3u8') && !path.contains('mux.dev')) ||
-        _currentVideo.duration == 0 ||
-        (_isInitialized && _controller.value.duration.inMilliseconds == 0);
+    if (title.contains('ramayan') || title.contains('mahabharat') || title.contains('episode')) {
+      return false;
+    }
+    return true;
   }
 
   /// High-compatibility stream HTTP headers (Anti-403 & No-hotlink protection)
@@ -322,22 +330,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // 2. Keep screen awake (Prevents phone from locking or sleeping)
     _setWakeLock(true);
 
-    // 3. Immersive fullscreen & Immediate Orientation Optimization
+    // 3. Immersive fullscreen (Allow standard orientations; do not force landscape prematurely before playback)
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    final bool isLiveOrMovie = _currentVideo.isLive ||
-        _currentVideo.folder.toLowerCase().contains('live') ||
-        _currentVideo.folder.toLowerCase().contains('movie') ||
-        _currentVideo.folder.toLowerCase().contains('entertainment') ||
-        _currentVideo.folder.toLowerCase().contains('stream') ||
-        _currentVideo.title.toLowerCase().contains('hd') ||
-        _currentVideo.title.toLowerCase().contains('live');
-    if (isLiveOrMovie) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-      _isLandscape = true;
-    }
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
 
     // 4. Load quick action customization & initialize video
     _loadQuickActionSettings();
@@ -3607,6 +3607,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _controlsTimer?.cancel();
     _doubleTapTimer?.cancel();
     _seekDebounceTimer?.cancel();
@@ -3620,23 +3621,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // Release Screen Wakelock
     _setWakeLock(false);
 
+    // Stop and release companion sync audio immediately
+    try {
+      _channel.invokeMethod('stopSyncAudio');
+    } catch (_) {}
+    _isSyncAudioPlaying = false;
+
+    // Immediately pause and dispose video controller to prevent any background audio
+    try {
+      _controller.pause();
+    } catch (_) {}
+    try {
+      _saveResumePosition();
+      _controller.removeListener(_videoListener);
+      _controller.dispose();
+    } catch (_) {}
+
     // Reset window brightness override so system phone brightness is fully restored
     try {
       _channel.invokeMethod('setScreenBrightness', {'brightness': -1.0});
     } catch (_) {}
-
-    if (_isSyncAudioPlaying) {
-      try {
-        _channel.invokeMethod('stopSyncAudio');
-      } catch (_) {}
-      _isSyncAudioPlaying = false;
-    }
-
-    if (_isInitialized) {
-      _saveResumePosition();
-      _controller.removeListener(_videoListener);
-      _controller.dispose();
-    }
 
     // Restore portrait and system navigation UI
     SystemChrome.setPreferredOrientations([
@@ -3659,6 +3663,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return PopScope(
       canPop: true,
       onPopInvoked: (didPop) {
+        _isDisposed = true;
+        try {
+          _controller.pause();
+        } catch (_) {}
+        try {
+          _channel.invokeMethod('stopSyncAudio');
+        } catch (_) {}
         try {
           _channel.invokeMethod('setScreenBrightness', {'brightness': -1.0});
         } catch (_) {}
@@ -4331,22 +4342,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                   width: 8,
                                   height: 8,
                                   decoration: const BoxDecoration(
-                                    color: Color(0xFFFF1744),
+                                    color: Color(0xFFD32F2F),
                                     shape: BoxShape.circle,
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Color(0xFFFF1744),
-                                        blurRadius: 6,
-                                        spreadRadius: 2,
+                                        color: Color(0xFFD32F2F),
+                                        blurRadius: 4,
+                                        spreadRadius: 1,
                                       ),
                                     ],
                                   ),
                                 ),
                                 const SizedBox(width: 7),
                                 const Text(
-                                  'LIVE BROADCAST',
+                                  'LIVE',
                                   style: TextStyle(
-                                    color: Color(0xFFFF1744),
+                                    color: Color(0xFFD32F2F),
                                     fontSize: 12,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: 1.1,
@@ -4358,16 +4369,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                     height: 3.5,
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(2),
-                                      gradient: const LinearGradient(
-                                        colors: [Color(0xFFFF1744), Color(0xFFE50914), Color(0xFFFF5252)],
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: const Color(0xFFFF1744).withOpacity(0.8),
-                                          blurRadius: 6,
-                                          spreadRadius: 1,
-                                        ),
-                                      ],
+                                      color: const Color(0xFFD32F2F),
                                     ),
                                   ),
                                 ),

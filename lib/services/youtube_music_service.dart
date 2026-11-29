@@ -149,26 +149,33 @@ class YouTubeMusicService {
     }
 
     // Tier 2: JioSaavn Akamai Studio Audio Match (Ultra-Fast 2.0s)
-    // Searches by clean song title & core name. JioSaavn serves 320k/160k MP4/AAC
+    // Searches by clean song title, core name & artist. JioSaavn serves 320k/160k MP4/AAC
     // with 0ms buffering, 100% crystal-clear studio voice, zero 403 blocks.
     if (title != null && title.trim().isNotEmpty) {
       try {
         final cleanTitle = cleanSongTitle(title);
         final coreName = coreSongName(title);
-        final searchQuery = coreName.isNotEmpty && coreName.length >= 3 ? coreName : cleanTitle;
+        final searchQueries = <String>[
+          if (coreName.isNotEmpty && coreName.length >= 3) coreName,
+          cleanTitle,
+          if (artist != null && artist.trim().isNotEmpty && !artist.toLowerCase().contains('various'))
+            '$cleanTitle ${artist.trim()}',
+        ];
 
-        final saavnResults = await JioSaavnService()
-            .searchSongs(searchQuery, limit: 5)
-            .timeout(const Duration(milliseconds: 2200));
+        for (final q in searchQueries) {
+          final saavnResults = await JioSaavnService()
+              .searchSongs(q, limit: 5)
+              .timeout(const Duration(milliseconds: 2000));
 
-        if (saavnResults.isNotEmpty) {
-          final bestMatch = saavnResults.firstWhere(
-            (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),
-            orElse: () => saavnResults.first,
-          );
-          if (bestMatch.streamUrl.isNotEmpty && bestMatch.streamUrl.startsWith('http')) {
-            if (videoId.isNotEmpty) _audioUrlCache[videoId] = bestMatch.streamUrl;
-            return bestMatch.streamUrl;
+          if (saavnResults.isNotEmpty) {
+            final bestMatch = saavnResults.firstWhere(
+              (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),
+              orElse: () => saavnResults.first,
+            );
+            if (bestMatch.streamUrl.isNotEmpty && bestMatch.streamUrl.startsWith('http')) {
+              if (videoId.isNotEmpty) _audioUrlCache[videoId] = bestMatch.streamUrl;
+              return bestMatch.streamUrl;
+            }
           }
         }
       } catch (e) {
@@ -229,11 +236,43 @@ class YouTubeMusicService {
 
     // Tier 4: Public unblocked audio streaming mirrors
     if (videoId.isNotEmpty) {
-      final mirrors = [
+      // 4a. Piped API audio streams (Instant direct audio with AAC/MP4 priority)
+      try {
+        final pipedEndpoints = [
+          'https://api.piped.privacydev.net/streams/$videoId',
+          'https://pipedapi.kavin.rocks/streams/$videoId',
+        ];
+        for (final ep in pipedEndpoints) {
+          try {
+            final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
+            if (resp.statusCode == 200) {
+              final data = jsonDecode(resp.body);
+              final audioStreams = data['audioStreams'] as List<dynamic>?;
+              if (audioStreams != null && audioStreams.isNotEmpty) {
+                // Prioritize m4a / aac streams
+                final m4a = audioStreams.firstWhere(
+                  (s) => (s['mimeType']?.toString().contains('mp4') == true || s['format']?.toString().toLowerCase() == 'm4a') &&
+                         s['url'] != null && s['url'].toString().startsWith('http'),
+                  orElse: () => audioStreams.first,
+                );
+                final directUrl = m4a['url']?.toString();
+                if (directUrl != null && directUrl.startsWith('http')) {
+                  _audioUrlCache[videoId] = directUrl;
+                  return directUrl;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+
+      // 4b. Invidious API audio streams
+      final invidiousMirrors = [
+        'https://invidious.nerdvpn.de/api/v1/videos/$videoId',
+        'https://inv.tux.pizza/api/v1/videos/$videoId',
         'https://invidious.projectsegfau.lt/api/v1/videos/$videoId',
-        'https://invidious.protokolla.fi/api/v1/videos/$videoId',
       ];
-      for (final ep in mirrors) {
+      for (final ep in invidiousMirrors) {
         try {
           final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
           if (resp.statusCode == 200) {
