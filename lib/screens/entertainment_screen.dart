@@ -4392,27 +4392,37 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            CachedNetworkImage(
-                              imageUrl: ch['logo'] ?? '',
-                              fit: BoxFit.cover,
-                              placeholder: (_, __) => Container(
-                                color: const Color(0xFF141C2E),
-                                child: const Center(
+                            Container(color: const Color(0xFF141C2E)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              child: CachedNetworkImage(
+                                imageUrl: ch['logo'] ?? '',
+                                fit: BoxFit.contain,
+                                placeholder: (_, __) => const Center(
                                   child: SizedBox(
                                     width: 16,
                                     height: 16,
                                     child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white24),
                                   ),
                                 ),
-                              ),
-                              errorWidget: (_, __, ___) => Container(
-                                color: const Color(0xFF141C2E),
-                                child: const Center(
-                                  child: Icon(Icons.live_tv_rounded, color: Colors.white24, size: 24),
+                                errorWidget: (_, __, ___) => const Center(
+                                  child: Icon(Icons.live_tv_rounded, color: Colors.white24, size: 28),
                                 ),
                               ),
                             ),
-                            Container(color: Colors.black.withOpacity(0.40)),
+                            Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withOpacity(0.35),
+                                    Colors.transparent,
+                                    Colors.black.withOpacity(0.55),
+                                  ],
+                                ),
+                              ),
+                            ),
                             // RED LIVE BADGE
                             Positioned(
                               top: 8,

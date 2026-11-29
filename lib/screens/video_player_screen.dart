@@ -71,7 +71,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Timer? _unlockButtonTimer;
 
   // Aspect ratio & Display Settings (A01-21, 2.5, Panel 2)
-  BoxFit _fitMode = BoxFit.cover;
+  BoxFit _fitMode = BoxFit.contain;
   String _fitLabel = '';
   Timer? _fitLabelTimer;
   bool _isLandscape = false;
@@ -724,16 +724,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               _currentVideo.fallbackPath!.isNotEmpty &&
               _currentVideo.fallbackPath != _currentVideo.path)
             _currentVideo.fallbackPath!,
-          ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
-          'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
-          'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-          'https://cdn.pishow.tv/ott/live/337/master.m3u8',
-          'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
-          'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
-          'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
-          'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-          'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-          'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
         ];
 
         for (final url in candidates) {
@@ -788,30 +778,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       if (!initialized) {
         if (_currentVideo.path.startsWith('http://') ||
             _currentVideo.path.startsWith('https://')) {
-          final poolUrl = ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id);
           try {
             _controller = VideoPlayerController.networkUrl(
-              Uri.parse(poolUrl),
-              httpHeaders: _buildStreamHeaders(poolUrl),
+              Uri.parse(_currentVideo.path),
+              httpHeaders: _buildStreamHeaders(_currentVideo.path),
             );
             await _controller.initialize();
-            _currentVideo = _currentVideo.copyWith(path: poolUrl);
             initialized = true;
           } catch (_) {
             try { await _controller.dispose(); } catch (_) {}
-            // Ultimate fallback to rock-solid CDN trailer
-            final ultimateUrl = 'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4';
-            try {
-              _controller = VideoPlayerController.networkUrl(
-                Uri.parse(ultimateUrl),
-                httpHeaders: _buildStreamHeaders(ultimateUrl),
-              );
-              await _controller.initialize();
-              _currentVideo = _currentVideo.copyWith(path: ultimateUrl);
-              initialized = true;
-            } catch (_) {
-              try { await _controller.dispose(); } catch (_) {}
-            }
+            setState(() {
+              _hasError = true;
+              _errorMessage = '${_currentVideo.title} स्ट्रीम सर्वर से कनेक्ट नहीं हो सकी। कृपया री-ट्राई दबाएं।';
+            });
+            return;
           }
         } else if (_currentVideo.path.startsWith('content://')) {
           _controller = VideoPlayerController.contentUri(Uri.parse(_currentVideo.path));
@@ -916,14 +896,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       if (isVertical) {
         _isLandscape = false;
-        _fitMode = BoxFit.cover;
+        _fitMode = BoxFit.contain;
         await SystemChrome.setPreferredOrientations([
           DeviceOrientation.portraitUp,
           DeviceOrientation.portraitDown,
         ]);
       } else {
         _isLandscape = true;
-        _fitMode = BoxFit.cover;
+        _fitMode = BoxFit.contain;
         await SystemChrome.setPreferredOrientations([
           DeviceOrientation.landscapeLeft,
           DeviceOrientation.landscapeRight,
@@ -973,44 +953,50 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (_isRecoveringFromSourceError || !mounted) return;
     _isRecoveringFromSourceError = true;
     try {
-      final pool = <String>[
-        ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
-        'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
-        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-        'https://cdn.pishow.tv/ott/live/337/master.m3u8',
-        'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
-        'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
-        'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
-        'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-        'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-      ];
+      final fallbackUrl = (_currentVideo.fallbackPath != null &&
+              _currentVideo.fallbackPath!.isNotEmpty &&
+              _currentVideo.fallbackPath != _currentVideo.path)
+          ? _currentVideo.fallbackPath!
+          : null;
+
       _controller.removeListener(_videoListener);
       try { await _controller.dispose(); } catch (_) {}
 
-      for (final nextUrl in pool) {
-        if (nextUrl == _currentVideo.path) continue;
+      bool recovered = false;
+      if (fallbackUrl != null) {
         try {
           _controller = VideoPlayerController.networkUrl(
-            Uri.parse(nextUrl),
-            httpHeaders: _buildStreamHeaders(nextUrl),
+            Uri.parse(fallbackUrl),
+            httpHeaders: _buildStreamHeaders(fallbackUrl),
           );
           await _controller.initialize();
           _controller.addListener(_videoListener);
           await _controller.play();
-          _currentVideo = _currentVideo.copyWith(path: nextUrl);
+          _currentVideo = _currentVideo.copyWith(path: fallbackUrl);
+          recovered = true;
           if (mounted) {
             setState(() {
               _hasError = false;
               _isInitialized = true;
             });
           }
-          break;
         } catch (_) {
           try { await _controller.dispose(); } catch (_) {}
         }
       }
+
+      if (!recovered && mounted) {
+        setState(() {
+          _hasError = true;
+          _errorMessage = '${_currentVideo.title} स्ट्रीम पुनः कनेक्ट की जा रही है... कृपया री-ट्राई दबाएं।';
+        });
+      }
     } catch (_) {
+      if (mounted) {
+        setState(() {
+          _hasError = true;
+        });
+      }
     } finally {
       _isRecoveringFromSourceError = false;
     }
@@ -1032,14 +1018,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         final isVert = (size.width / size.height) < 0.95;
         if (isVert && _isLandscape) {
           _isLandscape = false;
-          _fitMode = BoxFit.cover;
+          _fitMode = BoxFit.contain;
           SystemChrome.setPreferredOrientations([
             DeviceOrientation.portraitUp,
             DeviceOrientation.portraitDown,
           ]);
         } else if (!isVert && !_isLandscape) {
           _isLandscape = true;
-          _fitMode = BoxFit.cover;
+          _fitMode = BoxFit.contain;
           SystemChrome.setPreferredOrientations([
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
@@ -1185,15 +1171,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _cycleFitMode() {
     if (_isScreenLocked) return;
     setState(() {
-      if (_fitMode == BoxFit.cover) {
+      if (_fitMode == BoxFit.contain) {
         _fitMode = BoxFit.fill;
-        _fitLabel = 'Stretch (100% Screen)';
+        _fitLabel = 'Stretch Screen (100% Display)';
       } else if (_fitMode == BoxFit.fill) {
-        _fitMode = BoxFit.contain;
-        _fitLabel = 'Original Ratio (Fit)';
-      } else {
         _fitMode = BoxFit.cover;
-        _fitLabel = 'Full Screen (Edge-to-Edge)';
+        _fitLabel = 'Zoom / Crop (Full Screen)';
+      } else {
+        _fitMode = BoxFit.contain;
+        _fitLabel = 'Fit to Screen (Original Ratio)';
       }
     });
 

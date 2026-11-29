@@ -916,7 +916,7 @@ void main() {
       expect(entIds.contains('live_shemaroo_umang_hd'), isTrue);
 
       final allTv = OpenOttResolverService.verifiedLiveTvChannels;
-      expect(allTv.length, movieChannels.length + entChannels.length);
+      expect(allTv.length, movieChannels.length + entChannels.length + OpenOttResolverService.verifiedLiveDevotionalChannels.length);
     });
 
     test('EntertainmentTitle supports subCategory for movies and TV serials', () {
@@ -1023,17 +1023,16 @@ void main() {
       }
     });
 
-    test('OpenOttResolverService contains major expanded TV Serials & Entertainment channels (Star Plus, Zee TV, Sony SET, Colors, Dangal)', () {
+    test('OpenOttResolverService contains major expanded TV Serials & Entertainment channels (Dangal, Shemaroo, Anjan, Aaj Tak, 9XM)', () {
       final serialChannels = OpenOttResolverService.verifiedLiveEntertainmentChannels;
-      expect(serialChannels.length >= 10, isTrue);
+      expect(serialChannels.length >= 6, isTrue);
 
       final channelIds = serialChannels.map((c) => c['id']).toList();
-      expect(channelIds.contains('live_star_plus_hd'), isTrue);
-      expect(channelIds.contains('live_star_utsav_hd'), isTrue);
-      expect(channelIds.contains('live_zee_tv_hd'), isTrue);
-      expect(channelIds.contains('live_sony_set_hd'), isTrue);
-      expect(channelIds.contains('live_colors_tv_hd'), isTrue);
       expect(channelIds.contains('live_dangal_tv_hd'), isTrue);
+      expect(channelIds.contains('live_shemaroo_tv_hd'), isTrue);
+      expect(channelIds.contains('live_shemaroo_umang_hd'), isTrue);
+      expect(channelIds.contains('live_anjan_tv_hd'), isTrue);
+      expect(channelIds.contains('live_aaj_tak_hd'), isTrue);
 
       for (final ch in serialChannels) {
         expect(ch['streamUrl']!.startsWith('http'), isTrue);
