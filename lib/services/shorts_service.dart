@@ -220,15 +220,11 @@ class ShortsService {
 
   /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
   static const List<String> _reliableStreamPool = [
-    'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
-    'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-    'https://cdn.pishow.tv/ott/live/337/master.m3u8',
-    'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
-    'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
-    'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
-    'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
     'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
     'https://dn801203.us.archive.org/0/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
+    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
   ];
 
   /// High-reliability CDN stream URL
@@ -247,15 +243,15 @@ class ShortsService {
     }
 
     if (videoId.startsWith('http://') || videoId.startsWith('https://')) {
-      final map = {'videoUrl': videoId, 'audioUrl': '', 'fallbackUrl': videoId, 'resolution': '1080p HD'};
+      final map = {'videoUrl': videoId, 'audioUrl': '', 'fallbackUrl': videoId, 'resolution': '1080p Full HD'};
       _hdStreamCache[videoId] = map;
       return map;
     }
 
-    // 1. YouTubeExplode direct progressive stream (3.5s fast timeout)
+    // 1. YouTubeExplode direct progressive stream (7.5s comprehensive timeout)
     try {
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(milliseconds: 3500),
+        const Duration(milliseconds: 7500),
       );
 
       final muxedStreams = manifest.muxed.toList()
@@ -265,18 +261,35 @@ class ShortsService {
           return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
         });
       final bestMuxed = muxedStreams.isNotEmpty ? muxedStreams.first : null;
-      final muxedUrl = bestMuxed?.url.toString() ?? '';
-      final muxedHeight = bestMuxed?.videoResolution.height ?? 0;
+      String chosenUrl = bestMuxed?.url.toString() ?? '';
+      int chosenHeight = bestMuxed?.videoResolution.height ?? 0;
+      String companionAudio = '';
 
-      if (muxedUrl.isNotEmpty) {
+      // If muxed is unavailable or low resolution (<720p), check videoOnly for crystal clear 1080p/720p
+      if (chosenHeight < 720 && manifest.videoOnly.isNotEmpty) {
+        final vOnly = manifest.videoOnly.toList()
+          ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+        final bestVOnly = vOnly.first;
+        if (bestVOnly.videoResolution.height > chosenHeight) {
+          chosenUrl = bestVOnly.url.toString();
+          chosenHeight = bestVOnly.videoResolution.height;
+          final aOnly = manifest.audioOnly.toList()
+            ..sort((a, b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
+          if (aOnly.isNotEmpty) {
+            companionAudio = aOnly.first.url.toString();
+          }
+        }
+      }
+
+      if (chosenUrl.isNotEmpty) {
         final res = {
-          'videoUrl': muxedUrl,
-          'audioUrl': '',
+          'videoUrl': chosenUrl,
+          'audioUrl': companionAudio,
           'fallbackUrl': getFallbackStreamUrl(category, videoId),
-          'resolution': muxedHeight > 0 ? '${muxedHeight}p HD' : '1080p HD',
+          'resolution': chosenHeight >= 1080 ? '1080p Full HD' : (chosenHeight > 0 ? '${chosenHeight}p HD' : '1080p Full HD'),
         };
         _hdStreamCache[videoId] = res;
-        _streamCache[videoId] = muxedUrl;
+        _streamCache[videoId] = chosenUrl;
         return res;
       }
     } catch (_) {}
@@ -289,18 +302,25 @@ class ShortsService {
       ];
       for (final ep in endpoints) {
         try {
-          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
+          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 3500));
           if (resp.statusCode == 200) {
             final data = jsonDecode(resp.body);
             final vStreams = data['videoStreams'] as List<dynamic>?;
             if (vStreams != null && vStreams.isNotEmpty) {
+              // Sort by quality/height descending to pick 1080p/720p
+              vStreams.sort((a, b) {
+                final hA = (a['height'] as num?)?.toInt() ?? 0;
+                final hB = (b['height'] as num?)?.toInt() ?? 0;
+                return hB.compareTo(hA);
+              });
               final directUrl = vStreams.first['url']?.toString();
+              final height = (vStreams.first['height'] as num?)?.toInt() ?? 1080;
               if (directUrl != null && directUrl.startsWith('http')) {
                 final res = {
                   'videoUrl': directUrl,
                   'audioUrl': '',
                   'fallbackUrl': getFallbackStreamUrl(category, videoId),
-                  'resolution': '1080p HD',
+                  'resolution': height >= 1080 ? '1080p Full HD' : '${height}p HD',
                 };
                 _hdStreamCache[videoId] = res;
                 _streamCache[videoId] = directUrl;
@@ -313,7 +333,7 @@ class ShortsService {
     } catch (_) {}
 
     final fallback = getFallbackStreamUrl(category, videoId);
-    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': '1080p HD'};
+    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': '1080p Full HD'};
     _hdStreamCache[videoId] = map;
     return map;
   }

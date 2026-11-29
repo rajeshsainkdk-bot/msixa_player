@@ -11,6 +11,7 @@ class VideoItem {
   final int dateAdded;
   final String? companionAudioUrl;
   final String? fallbackPath;
+  final bool isLive;
 
   VideoItem({
     required this.id,
@@ -24,6 +25,7 @@ class VideoItem {
     this.dateAdded = 0,
     this.companionAudioUrl,
     this.fallbackPath,
+    this.isLive = false,
   });
 
   /// Alias for duration in milliseconds
@@ -88,6 +90,7 @@ class VideoItem {
     int? dateAdded,
     String? companionAudioUrl,
     String? fallbackPath,
+    bool? isLive,
   }) {
     return VideoItem(
       id: id ?? this.id,
@@ -101,6 +104,7 @@ class VideoItem {
       dateAdded: dateAdded ?? this.dateAdded,
       companionAudioUrl: companionAudioUrl ?? this.companionAudioUrl,
       fallbackPath: fallbackPath ?? this.fallbackPath,
+      isLive: isLive ?? this.isLive,
     );
   }
 }

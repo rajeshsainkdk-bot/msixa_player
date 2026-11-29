@@ -993,7 +993,7 @@ void main() {
       final res = await service.resolveBestHdStream(testDirect, 'Live');
 
       expect(res['videoUrl'], testDirect);
-      expect(res['resolution'], '1080p HD');
+      expect(res['resolution'], contains('1080p'));
       expect(res['fallbackUrl'], testDirect);
     });
 
@@ -1005,16 +1005,17 @@ void main() {
   });
 
   group('24. Full-Screen Auto-Fit, LIVE Badge Indicator, Expanded Movie Channels & MicroTV Short Dramas Tests', () {
-    test('OpenOttResolverService contains major expanded Hindi Movie channels (Star Gold, Zee Cinema, Sony MAX)', () {
+    test('OpenOttResolverService contains major verified Hindi Movie channels (B4U, Goldmines, Dangal 2, Cinema TV)', () {
       final movieChannels = OpenOttResolverService.verifiedLiveMovieChannels;
-      expect(movieChannels.length >= 10, isTrue);
+      expect(movieChannels.length >= 6, isTrue);
 
       final channelIds = movieChannels.map((c) => c['id']).toList();
-      expect(channelIds.contains('live_star_gold_hd'), isTrue);
-      expect(channelIds.contains('live_zee_cinema_hd'), isTrue);
-      expect(channelIds.contains('live_sony_max_hd'), isTrue);
-      expect(channelIds.contains('live_colors_cineplex_hd'), isTrue);
       expect(channelIds.contains('live_b4u_movies_hd'), isTrue);
+      expect(channelIds.contains('live_goldmines_movies'), isTrue);
+      expect(channelIds.contains('live_b4u_kadak_hd'), isTrue);
+      expect(channelIds.contains('live_dangal_2_hd'), isTrue);
+      expect(channelIds.contains('live_cinema_tv_hd'), isTrue);
+      expect(channelIds.contains('live_b4u_bhojpuri_hd'), isTrue);
 
       for (final ch in movieChannels) {
         expect(ch['streamUrl']!.startsWith('http'), isTrue);
@@ -1041,7 +1042,7 @@ void main() {
       }
     });
 
-    test('viralShortDramas includes MicroTV 100% pure Hindi dramas with direct stream URLs', () {
+    test('viralShortDramas includes MicroTV 100% pure Hindi dramas with episodes and genuine video IDs', () {
       final dramas = OpenOttResolverService.viralShortDramas;
       expect(dramas.length >= 8, isTrue);
 
@@ -1051,14 +1052,31 @@ void main() {
       expect(dramaIds.contains('drama_karodpati_biwi_jinn'), isTrue);
       expect(dramaIds.contains('drama_bahubali_ziddi_biwi'), isTrue);
 
-      // Verify episodes have directStreamUrl and pure Hindi title
+      // Verify episodes have genuine videoId and pure Hindi title
       final secretBoss = dramas.firstWhere((d) => d.id == 'drama_secret_boss_bholi_ladki');
       expect(secretBoss.episodes.isNotEmpty, isTrue);
       for (final ep in secretBoss.episodes) {
-        expect(ep.directStreamUrl, isNotNull);
-        expect(ep.directStreamUrl!.startsWith('http'), isTrue);
+        expect(ep.videoId, isNotNull);
+        expect(ep.videoId!.isNotEmpty, isTrue);
         expect(ep.hindiTitle.isNotEmpty, isTrue);
       }
+    });
+
+    test('VideoItem supports isLive flag and copyWith properly', () {
+      final video = VideoItem(
+        id: 'live_test',
+        title: 'Dangal TV 24x7',
+        displayName: 'Dangal TV',
+        path: 'https://example.com/live.m3u8',
+        duration: 0,
+        size: 0,
+        folder: 'Live TV',
+        isLive: true,
+      );
+      expect(video.isLive, isTrue);
+
+      final copy = video.copyWith(isLive: false);
+      expect(copy.isLive, isFalse);
     });
 
     test('Live channel detection identifies live stream correctly', () {

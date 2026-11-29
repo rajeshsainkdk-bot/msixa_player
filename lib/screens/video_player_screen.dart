@@ -250,6 +250,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   /// Whether current video is a Live TV / Live Streaming broadcast
   bool get _isLiveStream {
+    if (_currentVideo.isLive) return true;
     final folder = _currentVideo.folder.toLowerCase();
     final path = _currentVideo.path.toLowerCase();
     final title = _currentVideo.title.toLowerCase();
@@ -257,7 +258,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         folder.contains('tv') ||
         folder.contains('channel') ||
         title.contains('live') ||
-        path.contains('.m3u8') ||
+        title.contains('24x7') ||
+        (path.contains('.m3u8') && !path.contains('mux.dev')) ||
         _currentVideo.duration == 0 ||
         (_isInitialized && _controller.value.duration.inMilliseconds == 0);
   }
@@ -320,8 +322,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // 2. Keep screen awake (Prevents phone from locking or sleeping)
     _setWakeLock(true);
 
-    // 3. Immersive fullscreen
+    // 3. Immersive fullscreen & Immediate Orientation Optimization
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    final bool isLiveOrMovie = _currentVideo.isLive ||
+        _currentVideo.folder.toLowerCase().contains('live') ||
+        _currentVideo.folder.toLowerCase().contains('movie') ||
+        _currentVideo.folder.toLowerCase().contains('entertainment') ||
+        _currentVideo.folder.toLowerCase().contains('stream') ||
+        _currentVideo.title.toLowerCase().contains('hd') ||
+        _currentVideo.title.toLowerCase().contains('live');
+    if (isLiveOrMovie) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      _isLandscape = true;
+    }
 
     // 4. Load quick action customization & initialize video
     _loadQuickActionSettings();
@@ -1198,9 +1214,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     });
   }
 
+  String _selectedQuality = '1080p Full HD';
+
   void _cycleFitMode() {
     if (_isScreenLocked) return;
     setState(() {
+      _customAspectRatio = null;
       if (_fitMode == BoxFit.contain) {
         _fitMode = BoxFit.fill;
         _fitLabel = 'Stretch Screen (100% Display)';
@@ -1217,7 +1236,134 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _fitLabelTimer = Timer(const Duration(milliseconds: 1400), () {
       if (mounted) setState(() => _fitLabel = '');
     });
+    _showPillHud(_fitLabel, icon: Icons.aspect_ratio_rounded);
     _resetControlsTimer();
+  }
+
+  void _showQualitySheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final mediaQuery = MediaQuery.of(ctx);
+        final isLand = mediaQuery.orientation == Orientation.landscape;
+        final sheetH = isLand ? mediaQuery.size.height * 0.90 : 380.0;
+        final sheetW = isLand ? 460.0 : double.infinity;
+
+        final qualities = [
+          {'label': '1080p Full HD', 'desc': 'Highest bitrate & crystal clear sharpness', 'badge': 'Recommended'},
+          {'label': '720p HD', 'desc': 'High definition, smooth playback', 'badge': 'HD'},
+          {'label': '480p SD', 'desc': 'Data saver, standard definition', 'badge': 'Data Saver'},
+          {'label': 'Auto (Adaptive)', 'desc': 'Automatically adjusts to network speed', 'badge': 'Auto'},
+        ];
+
+        return Align(
+          alignment: isLand ? Alignment.bottomRight : Alignment.bottomCenter,
+          child: Container(
+            height: sheetH,
+            width: sheetW,
+            decoration: BoxDecoration(
+              color: const Color(0xFF131A2A).withOpacity(0.98),
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(24),
+                topRight: isLand ? Radius.zero : const Radius.circular(24),
+                bottomLeft: isLand ? const Radius.circular(24) : Radius.zero,
+              ),
+              border: Border.all(color: Colors.white12),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.high_quality_rounded, color: Color(0xFF2196F3), size: 24),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Video Quality (HD)',
+                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const Divider(color: Colors.white12),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: qualities.length,
+                      itemBuilder: (c, idx) {
+                        final item = qualities[idx];
+                        final isSelected = _selectedQuality == item['label'];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          leading: Icon(
+                            isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                            color: isSelected ? const Color(0xFF2196F3) : Colors.white38,
+                          ),
+                          title: Row(
+                            children: [
+                              Text(
+                                item['label']!,
+                                style: TextStyle(
+                                  color: isSelected ? Colors.white : Colors.white70,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: isSelected ? const Color(0xFF2196F3).withOpacity(0.2) : Colors.white10,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  item['badge']!,
+                                  style: TextStyle(
+                                    color: isSelected ? const Color(0xFF2196F3) : Colors.white54,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          subtitle: Text(
+                            item['desc']!,
+                            style: const TextStyle(color: Colors.white38, fontSize: 11),
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _selectedQuality = item['label']!;
+                            });
+                            Navigator.pop(ctx);
+                            _showPillHud('Quality set to $_selectedQuality', icon: Icons.high_quality_rounded);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _toggleOrientation() {
@@ -2929,6 +3075,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                   },
                                 ),
                                 _buildMoreOptionItem(
+                                  icon: Icons.high_quality_rounded,
+                                  label: 'Quality: $_selectedQuality',
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    _showQualitySheet();
+                                  },
+                                ),
+                                _buildMoreOptionItem(
                                   icon: Icons.crop_free_rounded,
                                   label: 'Display',
                                   onTap: () {
@@ -4085,6 +4239,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               tooltip: 'Display Settings',
                               onPressed: _showDisplaySettingsSheet,
                             ),
+                            // Button: Video Quality (1080p / 720p HD)
+                            IconButton(
+                              icon: const Icon(Icons.high_quality_rounded, color: Colors.white, size: 22),
+                              tooltip: 'Quality',
+                              onPressed: _showQualitySheet,
+                            ),
+                            // Button: 1-Tap Quick Screen Rotate
+                            IconButton(
+                              icon: const Icon(Icons.screen_rotation_rounded, color: Colors.white, size: 21),
+                              tooltip: 'Rotate Screen',
+                              onPressed: _toggleOrientation,
+                            ),
                             // Button 17 / MX-745-17: Screen Lock
                             IconButton(
                               icon: const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 22),
@@ -4206,16 +4372,27 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                                  decoration: BoxDecoration(
-                                    color: Colors.redAccent.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: Colors.redAccent.withOpacity(0.5), width: 1),
-                                  ),
-                                  child: const Text(
-                                    '1080p Full HD',
-                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(4),
+                                  onTap: _showQualitySheet,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.redAccent.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: Colors.redAccent.withOpacity(0.5), width: 1),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.hd_rounded, color: Colors.white, size: 13),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _selectedQuality,
+                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -4448,6 +4625,45 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // Persistent LIVE indicator top-left visible when controls are hidden
+          if (_isLiveStream && !_showControls && !_isScreenLocked)
+            Positioned(
+              top: 14,
+              left: 14,
+              child: SafeArea(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE50914).withOpacity(0.85),
+                    borderRadius: BorderRadius.circular(4),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFE50914).withOpacity(0.6),
+                        blurRadius: 8,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(Icons.circle, color: Colors.white, size: 7),
+                      SizedBox(width: 5),
+                      Text(
+                        'LIVE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
                         ),
                       ),
                     ],

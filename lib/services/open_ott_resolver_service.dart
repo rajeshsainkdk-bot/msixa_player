@@ -261,7 +261,7 @@ class OpenOttResolverService {
       'category': 'Entertainment',
       'tagline': 'युवा वेब सीरीज़, कॉमेडी व कॉलेज ड्रामा',
       'streamUrl': 'https://d3c7vdfq3tyeyw.cloudfront.net/v1/master/071c0467fcd02420cdf0d8a1ca3524b96c27a151/rusk_media/v1/channel/ruskmedia/germane.m3u8',
-      'logo': 'https://jiotvimages.cdn.jio.com/dare_images/images/Star_Plus_HD.png',
+      'logo': 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
       'viewerCount': '38.9K',
       'quality': '1080p Full HD',
     },
@@ -447,7 +447,6 @@ class OpenOttResolverService {
           description: 'साधारण कर्मचारी बनकर आए अरबपति मालिक को जब मासूम लड़की ने ईमानदारी का पाठ पढ़ाया।',
           thumbnailUrl: 'https://i.ytimg.com/vi/7DEPWW5cnTg/hqdefault.jpg',
           videoId: '7DEPWW5cnTg',
-          directStreamUrl: 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -457,7 +456,6 @@ class OpenOttResolverService {
           description: 'जब घमंडी मैनेजर्स ने लड़की पर इल्जाम लगाया, सीक्रेट बॉस ने सबके सामने अपनी पहचान उजागर की।',
           thumbnailUrl: 'https://i.ytimg.com/vi/es1h31Yf1NE/hqdefault.jpg',
           videoId: 'es1h31Yf1NE',
-          directStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 3,
@@ -467,7 +465,6 @@ class OpenOttResolverService {
           description: 'अरबों के साम्राज्य के मालिक ने दिल खोलकर रखी अपनी मोहब्बत।',
           thumbnailUrl: 'https://i.ytimg.com/vi/YQUUTX1g8PQ/hqdefault.jpg',
           videoId: 'YQUUTX1g8PQ',
-          directStreamUrl: 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
         ),
       ],
     ),
@@ -493,7 +490,6 @@ class OpenOttResolverService {
           description: 'पिस्तौल की नोक पर आए गुंडों के बीच डॉक्टर ने बेखौफ होकर बचाई डॉन की जान।',
           thumbnailUrl: 'https://i.ytimg.com/vi/S3DrC-HQO4Q/hqdefault.jpg',
           videoId: 'S3DrC-HQO4Q',
-          directStreamUrl: 'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -503,7 +499,6 @@ class OpenOttResolverService {
           description: 'आंखें खुलते ही डॉन ने ऐलान किया - जिसने मेरी जान बचाई, उसकी तरफ आंख उठाने वाले को जिंदा नहीं छोड़ूंगा।',
           thumbnailUrl: 'https://i.ytimg.com/vi/zK_IsanOipQ/hqdefault.jpg',
           videoId: 'zK_IsanOipQ',
-          directStreamUrl: 'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
         ),
       ],
     ),
@@ -529,7 +524,6 @@ class OpenOttResolverService {
           description: 'घमंडी मालकिन ने रखा नया नौकर, जिसकी असली पहचान कोई नहीं जानता।',
           thumbnailUrl: 'https://i.ytimg.com/vi/7DEPWW5cnTg/hqdefault.jpg',
           videoId: '7DEPWW5cnTg',
-          directStreamUrl: 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -539,7 +533,6 @@ class OpenOttResolverService {
           description: 'जब दुश्मनों ने जाल बिछाया, नौकर जिन्न ने पलक झपकते ही पासा पलट दिया।',
           thumbnailUrl: 'https://i.ytimg.com/vi/es1h31Yf1NE/hqdefault.jpg',
           videoId: 'es1h31Yf1NE',
-          directStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 3,
@@ -549,7 +542,6 @@ class OpenOttResolverService {
           description: 'अरबपति बीवी की रक्षा में नौकर ने दिखाया अपना प्रचंड रूप।',
           thumbnailUrl: 'https://i.ytimg.com/vi/YQUUTX1g8PQ/hqdefault.jpg',
           videoId: 'YQUUTX1g8PQ',
-          directStreamUrl: 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
         ),
       ],
     ),
@@ -575,7 +567,6 @@ class OpenOttResolverService {
           description: 'सैकड़ों गुंडों के सामने दुल्हन ने बाहुबली की आँखों में आँखें डालकर चुनौती दी।',
           thumbnailUrl: 'https://i.ytimg.com/vi/S3DrC-HQO4Q/hqdefault.jpg',
           videoId: 'S3DrC-HQO4Q',
-          directStreamUrl: 'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -585,7 +576,6 @@ class OpenOttResolverService {
           description: 'बाहुबली ने रक्षा की कसम खाई, मगर दुल्हन ने अपनी शर्तों पर जीना चुना।',
           thumbnailUrl: 'https://i.ytimg.com/vi/zK_IsanOipQ/hqdefault.jpg',
           videoId: 'zK_IsanOipQ',
-          directStreamUrl: 'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
         ),
       ],
     ),
@@ -611,7 +601,6 @@ class OpenOttResolverService {
           description: 'महल के आँगन में जब पहली बार मिले मुर्तसिम और मीरब।',
           thumbnailUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
           videoId: '0Kl1ucZuSZ8',
-          directStreamUrl: 'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
         ),
       ],
     ),
@@ -637,7 +626,6 @@ class OpenOttResolverService {
           description: 'ससुराल के तानों के बीच जब हमज़ा ने थामा मासूम का हाथ।',
           thumbnailUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
           videoId: 'JWbnEt3xuos',
-          directStreamUrl: 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         ),
       ],
     ),
@@ -663,7 +651,6 @@ class OpenOttResolverService {
           description: 'सायरन बजाती गाड़ी से उतरे दबंग जीजा जी, पूरे ससुराल ने ठोका सलाम।',
           thumbnailUrl: 'https://i.ytimg.com/vi/JWbnEt3xuos/hqdefault.jpg',
           videoId: 'JWbnEt3xuos',
-          directStreamUrl: 'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -673,7 +660,6 @@ class OpenOttResolverService {
           description: 'ससुराल को परेशान करने वाले गुंडों को जीजा जी ने सिखाया मज़ाकिया सबक।',
           thumbnailUrl: 'https://i.ytimg.com/vi/0Kl1ucZuSZ8/hqdefault.jpg',
           videoId: '0Kl1ucZuSZ8',
-          directStreamUrl: 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
         ),
       ],
     ),
@@ -699,7 +685,6 @@ class OpenOttResolverService {
           description: 'जब पहली बार कमरे में चमकी नीली रोशनी और पति का असली रूप दिखा।',
           thumbnailUrl: 'https://i.ytimg.com/vi/LZVIQyGGIj4/hqdefault.jpg',
           videoId: 'LZVIQyGGIj4',
-          directStreamUrl: 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -709,7 +694,6 @@ class OpenOttResolverService {
           description: 'मुसीबत आने से पहले ही जिन्न की जादुई ढाल ने बीवी की रक्षा की।',
           thumbnailUrl: 'https://i.ytimg.com/vi/pQ1DJC51CKg/hqdefault.jpg',
           videoId: 'pQ1DJC51CKg',
-          directStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
         ),
       ],
     ),
@@ -735,7 +719,6 @@ class OpenOttResolverService {
           description: 'कंपनी की बड़ी मीटिंग में अचानक स्क्रीन पर दौड़ा हरा कोड।',
           thumbnailUrl: 'https://i.ytimg.com/vi/YQUUTX1g8PQ/hqdefault.jpg',
           videoId: 'YQUUTX1g8PQ',
-          directStreamUrl: 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -745,7 +728,6 @@ class OpenOttResolverService {
           description: 'एक झटके में गबन किए गए सारे पैसे वापस लौटाए।',
           thumbnailUrl: 'https://i.ytimg.com/vi/7DEPWW5cnTg/hqdefault.jpg',
           videoId: '7DEPWW5cnTg',
-          directStreamUrl: 'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
         ),
       ],
     ),
@@ -771,7 +753,6 @@ class OpenOttResolverService {
           description: 'साधारण कपड़ों में पहुंचा पति, मगर आँखों में था अरबों का रुतबा।',
           thumbnailUrl: 'https://i.ytimg.com/vi/S3DrC-HQO4Q/hqdefault.jpg',
           videoId: 'S3DrC-HQO4Q',
-          directStreamUrl: 'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -781,7 +762,6 @@ class OpenOttResolverService {
           description: 'होटल मैनेजर के उड़े होश जब साधारण लड़के ने निकाला अनलिमिटेड वीआईपी कार्ड।',
           thumbnailUrl: 'https://i.ytimg.com/vi/zK_IsanOipQ/hqdefault.jpg',
           videoId: 'zK_IsanOipQ',
-          directStreamUrl: 'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         ),
       ],
     ),
@@ -807,7 +787,6 @@ class OpenOttResolverService {
           description: 'अंगूठी टेबल पर फेंककर मुस्कुराते हुए बाहर निकली नारी।',
           thumbnailUrl: 'https://i.ytimg.com/vi/LZVIQyGGIj4/hqdefault.jpg',
           videoId: 'LZVIQyGGIj4',
-          directStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
@@ -817,9 +796,9 @@ class OpenOttResolverService {
           description: 'शेयरहोल्डर्स की मीटिंग में पूर्व पति का मुँह खुला का खुला रह गया।',
           thumbnailUrl: 'https://i.ytimg.com/vi/pQ1DJC51CKg/hqdefault.jpg',
           videoId: 'pQ1DJC51CKg',
-          directStreamUrl: 'https://cdn.pishow.tv/ott/live/337/master.m3u8',
         ),
       ],
     ),
   ];
 }
+

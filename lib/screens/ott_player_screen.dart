@@ -19,6 +19,7 @@ class OttPlayerScreen extends StatefulWidget {
   final String? streamUrl;
   final String category;
   final String quality;
+  final bool isLive;
 
   const OttPlayerScreen({
     Key? key,
@@ -28,6 +29,7 @@ class OttPlayerScreen extends StatefulWidget {
     this.streamUrl,
     this.category = 'Entertainment',
     this.quality = '1080p HD',
+    this.isLive = false,
   }) : super(key: key);
 
   /// Launch 100% Native VideoPlayerScreen (ExoPlayer) with Direct HLS / MP4 Stream
@@ -41,6 +43,7 @@ class OttPlayerScreen extends StatefulWidget {
     String category = 'Entertainment',
     String quality = '1080p HD',
     int durationMs = 0,
+    bool isLive = false,
   }) async {
     // 1. Pause background music player
     try {
@@ -93,6 +96,10 @@ class OttPlayerScreen extends StatefulWidget {
 
     if (!context.mounted) return;
 
+    final bool computedIsLive = isLive ||
+        category.toLowerCase().contains('live') ||
+        (finalStreamUrl.contains('.m3u8') && !finalStreamUrl.contains('mux.dev') && durationMs == 0);
+
     // 3. Launch Native VideoPlayerScreen (ExoPlayer with Full Screen Fit, Gesture Controls, 1080p, Subtitles)
     final video = VideoItem(
       id: 'ott_${title.hashCode.abs()}',
@@ -105,6 +112,7 @@ class OttPlayerScreen extends StatefulWidget {
       folder: category,
       companionAudioUrl: companionAudioUrl,
       fallbackPath: fallbackUrl,
+      isLive: computedIsLive,
     );
 
     Navigator.push(
@@ -145,6 +153,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
           streamUrl: widget.streamUrl,
           category: widget.category,
           quality: widget.quality,
+          isLive: widget.isLive,
         );
       }
     });

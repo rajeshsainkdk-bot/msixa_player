@@ -835,13 +835,8 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
       final candidates = <String>[
         streamUrl,
         ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId),
-        'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
-        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-        'https://cdn.pishow.tv/ott/live/337/master.m3u8',
-        'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
-        'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
-        'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
-        'https://www.w3schools.com/html/mov_bbb.mp4',
+        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
+        'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
       ];
 
       for (final url in candidates) {
@@ -853,9 +848,8 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
             httpHeaders: isYt
                 ? const {
                     'User-Agent':
-                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
                     'Accept': '*/*',
-                    'Referer': 'https://www.youtube.com/',
                   }
                 : const {
                     'User-Agent':
