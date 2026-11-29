@@ -1109,10 +1109,9 @@ void main() {
     });
 
     test('cleanSongTitle removes (Official Video), [4K], and YouTube suffixes', () {
-      final svc = YouTubeMusicService();
-      expect(svc.cleanSongTitle('Chuttamalle (Official Video) [4K]'), equals('Chuttamalle'));
-      expect(svc.cleanSongTitle('Kesariya | Brahmāstra | Audio Song'), contains('Kesariya'));
-      expect(svc.cleanSongTitle('Apna Bana Le - Bhediya | Full Video Song'), contains('Apna Bana Le'));
+      expect(YouTubeMusicService.cleanSongTitle('Chuttamalle (Official Video) [4K]'), equals('Chuttamalle'));
+      expect(YouTubeMusicService.cleanSongTitle('Kesariya | Brahmāstra | Audio Song'), contains('Kesariya'));
+      expect(YouTubeMusicService.cleanSongTitle('Apna Bana Le - Bhediya | Full Video Song'), contains('Apna Bana Le'));
     });
 
     test('ShortsService stream fallback pool returns valid 200 OK CDN streams', () {

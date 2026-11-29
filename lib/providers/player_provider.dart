@@ -385,7 +385,7 @@ class PlayerProvider extends ChangeNotifier {
       // If primary resolution failed, fall back directly to studio search by clean title
       if (url == null || url.isEmpty) {
         try {
-          final cleanTitle = _ytMusicService.cleanSongTitle(song.title);
+          final cleanTitle = YouTubeMusicService.cleanSongTitle(song.title);
           final saavnTracks = await _saavnService.searchSongs(cleanTitle.isNotEmpty ? cleanTitle : song.title);
           if (saavnTracks.isNotEmpty) {
             final match = saavnTracks.firstWhere(

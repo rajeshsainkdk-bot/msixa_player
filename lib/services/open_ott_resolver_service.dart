@@ -50,6 +50,19 @@ class ShortDramaEpisode {
   });
 }
 
+/// Item representing a single vertical short drama episode in a feed
+class FeedDramaItem {
+  final ShortDramaSeries series;
+  final ShortDramaEpisode episode;
+  final int episodeIndex;
+
+  const FeedDramaItem({
+    required this.series,
+    required this.episode,
+    required this.episodeIndex,
+  });
+}
+
 /// Short Drama Series Model (1-2 minute vertical viral dramas)
 class ShortDramaSeries {
   final String id;
