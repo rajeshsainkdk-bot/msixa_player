@@ -22,6 +22,7 @@ import 'package:msixa_player/services/shorts_player_controller.dart';
 import 'package:msixa_player/services/app_share_service.dart';
 import 'package:msixa_player/services/youtube_subscription_service.dart';
 import 'package:msixa_player/widgets/shorts_feed_view.dart';
+import 'package:msixa_player/services/open_ott_resolver_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

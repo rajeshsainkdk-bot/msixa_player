@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/video_item.dart';
 import '../providers/player_provider.dart';
 import '../services/device_video_service.dart';
+import '../services/shorts_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/video_thumbnail_widget.dart';
 
