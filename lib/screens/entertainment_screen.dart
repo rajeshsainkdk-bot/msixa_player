@@ -47,7 +47,7 @@ class EntertainmentTitle {
   final String hindiTitle;
   final String category; // 'movies', 'ott', 'tv_shows', 'live_tv', 'anime', 'kids', 'dramas'
   final String categoryLabel;
-  final String language; // 'Hindi', 'English', 'Tamil', 'Telugu', 'Punjabi', 'Korean'
+  final String language; // 'Hindi'
   final String tagline;
   final String description;
   final String cast;
@@ -104,7 +104,7 @@ class EntertainmentScreen extends StatefulWidget {
 
 class _EntertainmentScreenState extends State<EntertainmentScreen> {
   String _selectedCategory = 'all'; // 'all', 'movies', 'ott', 'dramas', 'live_tv', 'tv_shows', 'anime', 'kids'
-  String _selectedLanguage = 'All'; // 'All', 'Hindi', 'English', 'Tamil', 'Telugu', 'Punjabi', 'Korean'
+  String _selectedLanguage = 'All'; // 'All', 'Hindi'
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   bool _isSearching = false;
@@ -599,26 +599,26 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     // 4. ANIME & KIDS (Verified In-App Streams)
     // ----------------------------------------------------
     EntertainmentTitle(
-      id: 'anime_demon_slayer',
-      title: 'Demon Slayer (Special Stream)',
-      hindiTitle: 'डेमन स्लेयर - किमेत्सु नो याइबा',
+      id: 'anime_motu_patlu',
+      title: 'Motu Patlu & Mystery of Nagmani (Hindi Animation)',
+      hindiTitle: 'मोटू पतलू और नागमणि का रहस्य (फुल मूवी)',
       category: 'anime',
-      categoryLabel: 'Anime Series',
-      language: 'Japanese',
-      tagline: 'राक्षस बन चुकी बहन को इंसान बनाने का संकल्प',
-      description: 'After a demon slaughter claims his family and curses his younger sister Nezuko, Tanjiro Kamado joins the Demon Slayer Corps to find a cure and avenge his kin.',
-      cast: 'Natsuki Hanae, Akari Kito, Hiro Shimono',
-      director: 'Haruo Sotozaki',
-      ageRating: 'U/A 16+',
-      releaseYear: '2023',
-      durationOrSeasons: 'Season 1 • 26 Episodes',
+      categoryLabel: 'Hindi Animation',
+      language: 'Hindi',
+      tagline: 'फुरफुरी नगर की सबसे बड़ी जादुई यात्रा',
+      description: 'Motu and Patlu embark on a high-stakes adventure across mysterious lands to protect the legendary Nagmani from greedy bandits with the help of Dr. Jhatka and Chingam.',
+      cast: 'Motu, Patlu, Dr. Jhatka, Inspector Chingam, Ghasitaram',
+      director: 'Suhas Kadav',
+      ageRating: 'U',
+      releaseYear: '2024',
+      durationOrSeasons: '1h 22m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&q=80',
+      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
       providerName: 'MSIXA Stream',
       playbackType: PlaybackType.freeEmbed,
-      availabilityLabel: 'Watch Now',
-      videoId: '6nsNw8Xmf5M',
+      availabilityLabel: 'Watch Free',
+      videoId: 'g3qYITvlhrM',
     ),
     EntertainmentTitle(
       id: 'kids_chhota_bheem',

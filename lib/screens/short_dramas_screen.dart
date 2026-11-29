@@ -785,6 +785,31 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   bool _isLoading = true;
   String _vId = '';
 
+  static const String _shortsCleanupCss = '''
+    #logo, a#logo, .ytm-logo, ytm-home-logo, .topbar-logo, yt-icon.topbar-logo,
+    #header-bar, .mobile-topbar-header, ytm-header-bar, .topbar-header,
+    .pivot-bar, ytm-pivot-bar-renderer,
+    .ytm-open-app-button, ytm-mealbar-promo-renderer, .mealbar, .upsell-dialog,
+    ytm-engagement-panel-section-list-renderer,
+    ytm-comment-section-renderer, .engagement-panel,
+    .standalone-collection-badge-renderer,
+    .yt-spec-button-shape-next--mono {
+      display: none !important;
+      visibility: hidden !important;
+      height: 0px !important;
+      width: 0px !important;
+      pointer-events: none !important;
+    }
+    html, body {
+      background-color: #000000 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+  ''';
+
   @override
   void initState() {
     super.initState();
@@ -806,27 +831,29 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
                 url.startsWith('youtube://')) {
               return NavigationDecision.prevent;
             }
-            return NavigationDecision.navigate;
+            if (url.contains('youtube.com') ||
+                url.contains('googlevideo.com') ||
+                url.contains('google.com') ||
+                url.contains('gstatic.com') ||
+                url.contains('accounts.google.com') ||
+                url.startsWith('http://') ||
+                url.startsWith('https://')) {
+              return NavigationDecision.navigate;
+            }
+            return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
             if (mounted) setState(() => _isLoading = true);
+            _injectShortsScript();
+          },
+          onProgress: (progress) {
+            if (progress > 20) {
+              _injectShortsScript();
+            }
           },
           onPageFinished: (_) {
             if (mounted) setState(() => _isLoading = false);
-            _webController.runJavaScript('''
-              (function() {
-                try {
-                  var v = document.querySelector('video');
-                  if (v) { v.muted = false; v.play().catch(function(){}); }
-                  var btn = document.querySelector('.ytp-large-play-button') || document.querySelector('.ytp-play-button');
-                  if (btn) btn.click();
-                  var err = document.querySelector('.ytp-error') || document.querySelector('.ytp-error-content');
-                  if (err && window.location.href.indexOf('/watch') === -1) {
-                    window.location.href = 'https://m.youtube.com/watch?v=$_vId';
-                  }
-                } catch(e) {}
-              })();
-            ''');
+            _injectShortsScript();
           },
         ),
       );
@@ -840,12 +867,108 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   }
 
   void _loadEpisodeVideo() {
-    final embedUrl =
-        'https://www.youtube-nocookie.com/embed/$_vId?autoplay=1&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&fs=0&controls=1';
+    // Load YouTube Shorts URL directly: native vertical player that autoplays & fits mobile viewport
+    final shortsUrl = 'https://www.youtube.com/shorts/$_vId';
     _webController.loadRequest(
-      Uri.parse(embedUrl),
-      headers: const {'Referer': 'https://www.youtube.com'},
+      Uri.parse(shortsUrl),
+      headers: const {
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      },
     );
+  }
+
+  void _injectShortsScript() {
+    // 1. Inject CSS to hide all YouTube logos, topbars, and app promo buttons
+    _webController.runJavaScript('''
+      (function() {
+        var style = document.getElementById('msixa_shorts_css');
+        if (!style) {
+          style = document.createElement('style');
+          style.id = 'msixa_shorts_css';
+          style.type = 'text/css';
+          style.innerText = `$_shortsCleanupCss`;
+          document.head.appendChild(style);
+        }
+      })();
+    ''').catchError((_) {});
+
+    // 2. Continuous smart auto-play loop
+    _webController.runJavaScript('''
+      (function() {
+        if (window._msixaShortsLoopActive) return;
+        window._msixaShortsLoopActive = true;
+
+        function triggerPlay() {
+          try {
+            var v = document.querySelector('video');
+            if (v) {
+              if (v.paused) {
+                v.muted = false;
+                v.play().catch(function() {
+                  v.muted = true;
+                  v.play().then(function() {
+                    setTimeout(function() { v.muted = false; }, 300);
+                  }).catch(function(){});
+                });
+              }
+            }
+            var btn = document.querySelector('.ytp-large-play-button') ||
+                      document.querySelector('button.ytp-play-button') ||
+                      document.querySelector('.player-placeholder');
+            if (btn) btn.click();
+          } catch(e) {}
+        }
+
+        triggerPlay();
+        var count = 0;
+        var timer = setInterval(function() {
+          count++;
+          var v = document.querySelector('video');
+          if (v && !v.paused && v.currentTime > 0) {
+            clearInterval(timer);
+          } else {
+            triggerPlay();
+          }
+          if (count > 20) clearInterval(timer);
+        }, 500);
+      })();
+    ''').catchError((_) {});
+  }
+
+  @override
+  void didUpdateWidget(covariant _VerticalEpisodeItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isCurrentPage != widget.isCurrentPage) {
+      if (!widget.isCurrentPage) {
+        _webController.runJavaScript('''
+          (function() {
+            var v = document.querySelector('video');
+            if (v) { v.pause(); v.muted = true; }
+          })();
+        ''').catchError((_) {});
+      } else {
+        _webController.runJavaScript('''
+          (function() {
+            var v = document.querySelector('video');
+            if (v) { v.muted = false; v.play().catch(function(){}); }
+          })();
+        ''').catchError((_) {});
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    try {
+      _webController.runJavaScript('''
+        (function() {
+          var v = document.querySelector('video');
+          if (v) { v.pause(); v.muted = true; }
+        })();
+      ''').catchError((_) {});
+    } catch (_) {}
+    super.dispose();
   }
 
   @override

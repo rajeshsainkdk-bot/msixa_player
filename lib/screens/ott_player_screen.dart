@@ -48,11 +48,11 @@ class OttPlayerScreen extends StatefulWidget {
       Provider.of<PlayerProvider>(context, listen: false).pause();
     } catch (_) {}
 
-    // 2. Direct HLS (.m3u8) streams go to native VideoPlayerScreen (ExoPlayer)
+    // 2. Direct HLS (.m3u8) or MP4 streams go directly to native VideoPlayerScreen (ExoPlayer)
     final url = streamUrl ?? '';
-    final isDirectM3u8 = url.startsWith('http') && url.contains('.m3u8');
+    final isDirectStream = url.startsWith('http') && (url.contains('.m3u8') || url.contains('.mp4'));
 
-    if (isDirectM3u8 && (youtubeId == null || youtubeId.isEmpty)) {
+    if (isDirectStream) {
       final video = VideoItem(
         id: 'ott_${title.hashCode.abs()}',
         title: title,
@@ -104,15 +104,16 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   bool _triedFallback = false;
 
   static const String _cinemaCleanupCss = '''
-    #header-bar, .mobile-topbar-header, ytm-header-bar,
+    #logo, a#logo, .ytm-logo, ytm-home-logo, .topbar-logo, yt-icon.topbar-logo,
+    #header-bar, .mobile-topbar-header, ytm-header-bar, .topbar-header,
     .pivot-bar, ytm-pivot-bar-renderer,
     .watch-below-the-player, ytm-item-section-renderer,
     ytm-related-chip-cloud-renderer,
     ytm-companion-ad-renderer,
     ytm-promoted-sparkles-web-renderer,
-    .ytm-open-app-button, ytm-mealbar-promo-renderer,
+    .ytm-open-app-button, ytm-mealbar-promo-renderer, .mealbar, .upsell-dialog,
     ytm-engagement-panel-section-list-renderer,
-    ytm-comment-section-renderer,
+    ytm-comment-section-renderer, .engagement-panel,
     .standalone-collection-badge-renderer,
     .yt-spec-button-shape-next--mono {
       display: none !important;
@@ -127,21 +128,22 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
       padding: 0 !important;
       overflow: hidden !important;
       user-select: none !important;
+      -webkit-user-select: none !important;
     }
-    #player-container-id, .player-container {
+    #player-container-id, .player-container, .player-size {
       width: 100vw !important;
       height: 100vh !important;
       position: fixed !important;
       top: 0 !important;
       left: 0 !important;
-      z-index: 9999 !important;
-      background: #000 !important;
+      z-index: 100 !important;
+      background: #000000 !important;
     }
     video {
       width: 100vw !important;
       height: 100vh !important;
       object-fit: contain !important;
-      background: #000 !important;
+      background: #000000 !important;
     }
   ''';
 
@@ -177,18 +179,32 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
                 url.startsWith('youtube://')) {
               return NavigationDecision.prevent;
             }
-            return NavigationDecision.navigate;
+            if (url.contains('youtube.com') ||
+                url.contains('googlevideo.com') ||
+                url.contains('google.com') ||
+                url.contains('gstatic.com') ||
+                url.contains('accounts.google.com') ||
+                url.startsWith('http://') ||
+                url.startsWith('https://')) {
+              return NavigationDecision.navigate;
+            }
+            return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
             if (mounted) setState(() => _isLoading = true);
+            _injectAutoPlayAndStyling();
           },
-          onPageFinished: (url) {
+          onProgress: (progress) {
+            if (progress > 20) {
+              _injectAutoPlayAndStyling();
+            }
+          },
+          onPageFinished: (_) {
             if (mounted) setState(() => _isLoading = false);
             _injectAutoPlayAndStyling();
           },
           onWebResourceError: (error) {
             debugPrint('OttPlayer WebResourceError: ${error.description}');
-            // Auto-fallback to mobile watch if embed gives error
             if (!_triedFallback && _activeVideoId.isNotEmpty) {
               _triggerMobileWatchFallback();
             }
@@ -208,13 +224,13 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
 
   void _startVideoPlayback() {
     if (_activeVideoId.isNotEmpty) {
-      // Layer 1: Privacy-enhanced direct embed (youtube-nocookie)
-      final embedUrl =
-          'https://www.youtube-nocookie.com/embed/$_activeVideoId?autoplay=1&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&fs=1&controls=1';
+      // Primary Engine: Direct mobile watch URL (immune to embed restriction / Error 150)
+      final watchUrl = 'https://m.youtube.com/watch?v=$_activeVideoId';
       _controller.loadRequest(
-        Uri.parse(embedUrl),
+        Uri.parse(watchUrl),
         headers: const {
-          'Referer': 'https://www.youtube.com',
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
         },
       );
     } else if (widget.streamUrl != null && widget.streamUrl!.isNotEmpty) {
@@ -247,32 +263,50 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
           document.head.appendChild(style);
         }
       })();
-    ''');
+    ''').catchError((_) {});
 
-    // 2. Auto-play video and unmute
+    // 2. Continuous smart auto-play loop (polls until video is playing)
     _controller.runJavaScript('''
       (function() {
-        try {
-          var vid = document.querySelector('video');
-          if (vid) {
-            vid.muted = false;
-            vid.play().catch(function(){});
-          }
-          var playBtn = document.querySelector('.ytp-large-play-button') || document.querySelector('.ytp-play-button');
-          if (playBtn) playBtn.click();
-        } catch(e) {}
-      })();
-    ''');
+        if (window._msixaPlayLoopActive) return;
+        window._msixaPlayLoopActive = true;
 
-    // 3. Check for Error 150 (embed disabled) and fallback
-    _controller.runJavaScript('''
-      (function() {
-        var err = document.querySelector('.ytp-error') || document.querySelector('.ytp-error-content');
-        if (err && window.location.href.indexOf('/watch') === -1) {
-          window.location.href = 'https://m.youtube.com/watch?v=$_activeVideoId';
+        function triggerPlay() {
+          try {
+            var v = document.querySelector('video');
+            if (v) {
+              if (v.paused) {
+                v.muted = false;
+                v.play().catch(function() {
+                  v.muted = true;
+                  v.play().then(function() {
+                    setTimeout(function() { v.muted = false; }, 400);
+                  }).catch(function(){});
+                });
+              }
+            }
+            var btn = document.querySelector('.ytp-large-play-button') ||
+                      document.querySelector('button.ytp-play-button') ||
+                      document.querySelector('.player-placeholder') ||
+                      document.querySelector('#player-control-overlay');
+            if (btn) btn.click();
+          } catch(e) {}
         }
+
+        triggerPlay();
+        var count = 0;
+        var intervalId = setInterval(function() {
+          count++;
+          var v = document.querySelector('video');
+          if (v && !v.paused && v.currentTime > 0) {
+            clearInterval(intervalId);
+          } else {
+            triggerPlay();
+          }
+          if (count > 20) clearInterval(intervalId);
+        }, 500);
       })();
-    ''');
+    ''').catchError((_) {});
   }
 
   String _extractVideoId(String url) {
@@ -304,6 +338,14 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   @override
   void dispose() {
     _overlayTimer?.cancel();
+    try {
+      _controller.runJavaScript('''
+        (function() {
+          var v = document.querySelector('video');
+          if (v) { v.pause(); v.muted = true; }
+        })();
+      ''');
+    } catch (_) {}
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
