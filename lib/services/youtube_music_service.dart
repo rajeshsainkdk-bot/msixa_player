@@ -6,9 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/song.dart';
 
-/// YouTube Music Search & Instant MP3 Stream / Converter Service for Msixa Player.
-/// Searches YouTube songs directly in-app, resolves instant audio-only streams for
-/// zero-wait playback, and converts/saves audio offline to Download/Msixa/MP3.
+/// Online Music Search & Instant MP3 Audio Stream Service for Msixa Player.
+/// Searches online music directly in-app, resolves instant direct audio streams for
+/// zero-wait playback, with zero third-party branding.
 class YouTubeMusicService {
   static final YouTubeMusicService _instance = YouTubeMusicService._internal();
   factory YouTubeMusicService() => _instance;
@@ -18,7 +18,17 @@ class YouTubeMusicService {
   static final YoutubeExplode _ytClient = YoutubeExplode();
   final Map<String, String> _audioUrlCache = {};
 
-  /// Searches YouTube for songs / audio tracks matching [query].
+  /// Cleans clutter and promotional tags from song titles for clean display
+  static String cleanSongTitle(String raw) {
+    var t = raw;
+    t = t.replaceAll(RegExp(r'\((?:official\s*(?:video|audio|music\s*video|lyric\s*video)?|lyrics?|full\s*song|hd|4k|audio|visualizer)\)', caseSensitive: false), '');
+    t = t.replaceAll(RegExp(r'\[(?:official\s*(?:video|audio|music\s*video|lyric\s*video)?|lyrics?|full\s*song|hd|4k|audio|visualizer)\]', caseSensitive: false), '');
+    t = t.replaceAll(RegExp(r'\|.*$', caseSensitive: false), '');
+    t = t.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+    return t.isNotEmpty ? t : raw;
+  }
+
+  /// Searches for songs / audio tracks matching [query].
   Future<List<Song>> searchSongs(String query, {int limit = 15}) async {
     final clean = query.trim();
     if (clean.isEmpty) return [];
@@ -42,26 +52,44 @@ class YouTubeMusicService {
         if (durSec > 0 && (durSec < 45 || durSec > 1800)) continue;
 
         final vid = v.id.value;
+        final cleanedTitle = cleanSongTitle(v.title);
+        final cachedStream = _audioUrlCache[vid] ?? '';
+
         tracks.add(Song(
           id: 'yt_$vid',
-          title: v.title,
+          title: cleanedTitle,
           artist: v.author,
-          album: 'YouTube MP3',
+          album: 'Studio HD Audio',
           duration: durSec > 0 ? durSec : 210,
-          streamUrl: '', // Resolved lazily on tap via resolveAudioStreamUrl
+          streamUrl: cachedStream,
           coverUrl: v.thumbnails.highResUrl,
           genre: clean,
-          subCategory: 'YouTube • Instant MP3',
-          source: 'YouTube MP3',
+          subCategory: 'HD Audio',
+          source: 'online',
           isFavorite: false,
           status: 'approved',
         ));
       }
+
+      // Pre-warm audio streams for top 4 tracks in background for 0ms instant playback on tap
+      for (int i = 0; i < tracks.length && i < 4; i++) {
+        final rawVid = tracks[i].id.replaceFirst('yt_', '');
+        if (!_audioUrlCache.containsKey(rawVid)) {
+          resolveAudioStreamUrl(rawVid).catchError((_) => null);
+        }
+      }
+
       return tracks;
     } catch (e) {
       debugPrint('YouTubeMusicService searchSongs error: $e');
       return [];
     }
+  }
+
+  /// Returns cached audio stream URL if already pre-warmed
+  String? resolveCachedUrl(String videoIdOrSongId) {
+    final videoId = videoIdOrSongId.replaceFirst('yt_', '').trim();
+    return _audioUrlCache[videoId];
   }
 
   /// Resolves the highest-bitrate direct audio-only stream URL for instant playback.

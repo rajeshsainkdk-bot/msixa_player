@@ -7,14 +7,15 @@ import '../providers/player_provider.dart';
 import '../screens/album_detail_screen.dart';
 import '../services/language_service.dart';
 import '../theme/app_colors.dart';
-import 'song_list_tile.dart';
 import 'song_thumbnail_widget.dart';
 
 /// Shared Search Results Widget for both HomeScreen Discover and SearchScreen.
 /// Displays:
-/// 1. Matching Albums (tap to open full album & play all tracks)
-/// 2. 320kbps Online / Device Songs
-/// 3. YouTube Songs • Instant MP3 Player & Converter
+/// 1. Matching Albums Carousel (tap to open full album & play all tracks)
+/// 2. Single Unified Common List of Songs (Device + Online HD Audio)
+/// - Zero third-party branding
+/// - Zero download prompts (Direct Instant MP3 Playback on tap)
+/// - Full thumbnail artwork, clean title/artist, favorite toggle & instant play
 class SearchResultsUnifiedWidget extends StatefulWidget {
   final String query;
   final bool isOnline;
@@ -32,50 +33,18 @@ class SearchResultsUnifiedWidget extends StatefulWidget {
 }
 
 class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget> {
-  final Map<String, double> _mp3Progress = {};
-  final Set<String> _savedYtIds = {};
-  String? _loadingYtPlayId;
+  String? _resolvingSongId;
 
-  Future<void> _playYouTubeSong(PlayerProvider provider, Song ytSong) async {
-    if (_loadingYtPlayId == ytSong.id) return;
-    setState(() => _loadingYtPlayId = ytSong.id);
-    try {
-      await provider.playSong(ytSong, searchQuery: widget.query);
-    } finally {
-      if (mounted) setState(() => _loadingYtPlayId = null);
+  Future<void> _playSongDirectly(PlayerProvider provider, Song song, List<Song> queue) async {
+    if (_resolvingSongId == song.id) return;
+    if (song.streamUrl.isEmpty && song.id.startsWith('yt_')) {
+      setState(() => _resolvingSongId = song.id);
     }
-  }
-
-  Future<void> _convertAndSaveMp3(PlayerProvider provider, Song ytSong) async {
-    if (_mp3Progress.containsKey(ytSong.id)) return;
-    setState(() => _mp3Progress[ytSong.id] = 0.05);
-
-    final saved = await provider.downloadYouTubeMp3(
-      ytSong,
-      onProgress: (p) {
-        if (mounted) {
-          setState(() => _mp3Progress[ytSong.id] = p.clamp(0.05, 0.99));
-        }
-      },
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _mp3Progress.remove(ytSong.id);
-      if (saved != null) _savedYtIds.add(ytSong.id);
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: saved != null ? const Color(0xFF10B981) : Colors.redAccent,
-        content: Text(
-          saved != null
-              ? 'MP3 Saved to Library: ${saved.title}'
-              : 'Could not convert this track. Try playing online!',
-          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
+    try {
+      await provider.playSong(song, queueContext: queue, searchQuery: widget.query);
+    } finally {
+      if (mounted) setState(() => _resolvingSongId = null);
+    }
   }
 
   @override
@@ -84,23 +53,46 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
     final lang = LanguageService();
     final isOnline = widget.isOnline;
 
-    final List<Song> songs = isOnline ? provider.onlineSearchResults : provider.searchResults;
+    final List<Song> localSongs = provider.searchResults;
+    final List<Song> onlineSongs = isOnline ? provider.onlineSearchResults : const [];
+    final List<Song> onlineStreamSongs = isOnline ? provider.youtubeSearchResults : const [];
     final List<Album> albums = isOnline ? provider.onlineAlbumSearchResults : provider.localAlbumSearchResults;
-    final List<Song> ytSongs = isOnline ? provider.youtubeSearchResults : const [];
     final bool isLoading = isOnline ? provider.isSearchingOnline : provider.isSearching;
 
-    if (isLoading) {
-      return const SizedBox(
+    // Build ONE single, unified, deduplicated list of songs
+    final List<Song> allSongs = [];
+    final Set<String> seenKeys = {};
+
+    void addSongIfUnique(Song s) {
+      final key = '${s.title.toLowerCase().trim()}_${s.artist.toLowerCase().trim().split(' ').first}';
+      if (seenKeys.add(key)) {
+        allSongs.add(s);
+      }
+    }
+
+    // Prioritize local device tracks, then online master tracks, then online stream tracks
+    for (final s in localSongs) {
+      addSongIfUnique(s);
+    }
+    for (final s in onlineSongs) {
+      addSongIfUnique(s);
+    }
+    for (final s in onlineStreamSongs) {
+      addSongIfUnique(s);
+    }
+
+    if (isLoading && allSongs.isEmpty) {
+      return SizedBox(
         height: 220,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: AppColors.accentCyan),
-              SizedBox(height: 12),
+              const CircularProgressIndicator(color: AppColors.accentCyan),
+              const SizedBox(height: 12),
               Text(
-                'Searching Songs, Albums & YouTube MP3...',
-                style: TextStyle(color: Colors.white60, fontSize: 12),
+                lang.isHindi ? 'गाने व एल्बम खोजे जा रहे हैं...' : 'Searching Songs & Albums...',
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
               ),
             ],
           ),
@@ -108,7 +100,7 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
       );
     }
 
-    if (songs.isEmpty && albums.isEmpty && ytSongs.isEmpty) {
+    if (allSongs.isEmpty && albums.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(32),
         alignment: Alignment.center,
@@ -122,8 +114,8 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
             const SizedBox(height: 12),
             Text(
               lang.isHindi
-                  ? '"${widget.query}" के लिए कोई परिणाम नहीं मिला'
-                  : 'No songs or albums found for "${widget.query}"',
+                  ? '"${widget.query}" के लिए कोई गाना नहीं मिला'
+                  : 'No songs found for "${widget.query}"',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
             ),
@@ -234,53 +226,42 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
           const SizedBox(height: 16),
         ],
 
-        // 2. YOUTUBE INSTANT MP3 CONVERTER & PLAYBACK RESULTS
-        if (ytSongs.isNotEmpty) ...[
+        // 2. ONE UNIFIED COMMON LIST OF ALL MATCHING SONGS
+        if (allSongs.isNotEmpty) ...[
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF0033).withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFFFF0033).withOpacity(0.5)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.bolt_rounded, color: Color(0xFFFF4081), size: 13),
-                    SizedBox(width: 3),
-                    Text(
-                      'YT INSTANT MP3',
-                      style: TextStyle(color: Color(0xFFFF4081), fontSize: 9.5, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
+              Text(
+                lang.isHindi ? 'गाने (${allSongs.length})' : 'Songs (${allSongs.length})',
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  lang.isHindi
-                      ? 'YouTube गाने • सीधे MP3 चलाएं या सेव करें (${ytSongs.length})'
-                      : 'YouTube Songs • Instant MP3 Play & Save (${ytSongs.length})',
-                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentCyan,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  minimumSize: Size.zero,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 ),
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                label: Text(
+                  lang.isHindi ? 'सभी चलाएं' : 'Play All',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                onPressed: () => _playSongDirectly(provider, allSongs.first, allSongs),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: ytSongs.length > 8 ? 8 : ytSongs.length,
+            itemCount: allSongs.length,
             itemBuilder: (context, index) {
-              final yt = ytSongs[index];
-              final isCurrent = provider.currentSong?.id == yt.id;
-              final isResolving = _loadingYtPlayId == yt.id;
-              final dlProgress = _mp3Progress[yt.id];
-              final isSaved = _savedYtIds.contains(yt.id);
+              final song = allSongs[index];
+              final isCurrent = provider.currentSong?.id == song.id;
+              final isResolving = _resolvingSongId == song.id;
+              final isPlaying = isCurrent && provider.isPlaying;
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -301,12 +282,19 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CachedNetworkImage(
-                            imageUrl: yt.coverUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(color: const Color(0xFF141C2E)),
-                            errorWidget: (_, __, ___) => const Icon(Icons.music_note_rounded, color: Colors.white30),
-                          ),
+                          if (song.coverUrl.isNotEmpty && song.coverUrl.startsWith('http'))
+                            CachedNetworkImage(
+                              imageUrl: song.coverUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => Container(color: const Color(0xFF141C2E)),
+                              errorWidget: (_, __, ___) => _songFallbackCover(),
+                            )
+                          else
+                            SongThumbnailWidget(
+                              song: song,
+                              size: 50,
+                              borderRadius: 10,
+                            ),
                           if (isResolving)
                             Container(
                               color: Colors.black54,
@@ -323,17 +311,17 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
                     ),
                   ),
                   title: Text(
-                    yt.title,
+                    song.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isCurrent ? AppColors.accentCyan : Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      fontSize: 13.5,
                     ),
                   ),
                   subtitle: Text(
-                    '${yt.artist} • ${yt.formattedDuration} • Instant MP3',
+                    '${song.artist.isNotEmpty ? song.artist : (song.album.isNotEmpty ? song.album : "Studio Audio")} • ${song.formattedDuration}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white60, fontSize: 11),
@@ -341,86 +329,28 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (dlProgress != null)
-                        SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            value: dlProgress,
-                            strokeWidth: 2.5,
-                            color: const Color(0xFF10B981),
-                          ),
-                        )
-                      else
-                        IconButton(
-                          icon: Icon(
-                            isSaved ? Icons.check_circle_rounded : Icons.download_for_offline_rounded,
-                            color: isSaved ? const Color(0xFF10B981) : Colors.white70,
-                            size: 22,
-                          ),
-                          tooltip: 'Convert & Save MP3',
-                          onPressed: () => _convertAndSaveMp3(provider, yt),
-                        ),
+                      // Heart favorite toggle
                       IconButton(
                         icon: Icon(
-                          isCurrent && provider.isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                          color: AppColors.accentCyan,
-                          size: 30,
+                          song.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          color: song.isFavorite ? const Color(0xFFFF2A6D) : Colors.white38,
+                          size: 20,
                         ),
-                        onPressed: () => _playYouTubeSong(provider, yt),
+                        onPressed: () => provider.toggleFavorite(song),
+                      ),
+                      // Direct instant play button
+                      IconButton(
+                        icon: Icon(
+                          isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
+                          color: AppColors.accentCyan,
+                          size: 32,
+                        ),
+                        onPressed: () => _playSongDirectly(provider, song, allSongs),
                       ),
                     ],
                   ),
-                  onTap: () => _playYouTubeSong(provider, yt),
+                  onTap: () => _playSongDirectly(provider, song, allSongs),
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 3. ONLINE 320KBPS / LIBRARY SONGS
-        if (songs.isNotEmpty) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${lang.isHindi ? (isOnline ? "ऑनलाइन गाने (320k HD)" : "लाइब्रेरी गाने") : (isOnline ? "Online Songs (320k HD)" : "Library Songs")} (${songs.length})',
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentCyan,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  minimumSize: Size.zero,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                label: Text(
-                  lang.isHindi ? 'सभी चलाएं' : 'Play All',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                ),
-                onPressed: () => provider.playSong(songs.first, queueContext: songs, searchQuery: widget.query),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: songs.length,
-            itemBuilder: (context, index) {
-              final song = songs[index];
-              final isCurrent = provider.currentSong?.id == song.id;
-              final playCount = provider.getPlayCount(song.id);
-
-              return SongListTile(
-                song: song,
-                isCurrent: isCurrent,
-                rank: index + 1,
-                playCount: playCount,
-                onTap: () => provider.playSong(song, queueContext: songs, searchQuery: widget.query),
               );
             },
           ),
@@ -432,6 +362,15 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
       child: content,
+    );
+  }
+
+  Widget _songFallbackCover() {
+    return Container(
+      color: const Color(0xFF141C2E),
+      child: const Center(
+        child: Icon(Icons.music_note_rounded, color: Colors.white30, size: 24),
+      ),
     );
   }
 

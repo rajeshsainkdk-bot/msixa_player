@@ -140,7 +140,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    Icons.cloud_download_rounded,
+                                    Icons.cloud_queue_rounded,
                                     size: 16,
                                     color: _activeTab == 0 ? Colors.black : Colors.white70,
                                   ),

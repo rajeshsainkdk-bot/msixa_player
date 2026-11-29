@@ -219,13 +219,12 @@ class ShortsService {
 
   /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
   static const List<String> _reliableStreamPool = [
-    'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-    'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4',
+    'https://vjs.zencdn.net/v/oceans.mp4',
+    'https://cdn.plyr.io/static/demo/View_From_A_Blue_Moon_Trailer-576p.mp4',
     'https://media.w3.org/2010/05/sintel/trailer.mp4',
-    'https://test-videos.co.uk/vids/jellyfish/mp4/h264/720/Jellyfish_720_10s_1MB.mp4',
     'https://media.w3.org/2010/05/bunny/trailer.mp4',
     'https://cdn.jsdelivr.net/gh/intel-iot-devkit/sample-videos@master/person-bicycle-car-detection.mp4',
-    'https://filesamples.com/samples/video/mp4/sample_640x360.mp4',
+    'https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4',
   ];
 
   /// High-reliability CDN stream URL

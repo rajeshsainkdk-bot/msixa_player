@@ -116,6 +116,25 @@ class PlayerProvider extends ChangeNotifier {
   List<Album> get onlineAlbumSearchResults => _onlineAlbumSearchResults;
   List<Song> get youtubeSearchResults => _youtubeSearchResults;
   List<Album> get localAlbumSearchResults => _localAlbumSearchResults;
+
+  /// Unified deduplicated search results combining local, studio master, and online tracks
+  List<Song> get unifiedSearchResults {
+    final List<Song> combined = [];
+    final Set<String> seen = {};
+
+    void addUnique(Song s) {
+      final key = '${s.title.toLowerCase().trim()}_${s.artist.toLowerCase().trim().split(' ').first}';
+      if (seen.add(key)) {
+        combined.add(s);
+      }
+    }
+
+    for (final s in _searchResults) addUnique(s);
+    for (final s in _onlineSearchResults) addUnique(s);
+    for (final s in _youtubeSearchResults) addUnique(s);
+
+    return combined;
+  }
   List<Song> get recommendedSongs => _recommendedSongs;
   List<String> get recentSearchQueries => _recentSearchQueries;
   String get recommendedSeedLabel => _recommendedSeedLabel;
@@ -375,8 +394,17 @@ class PlayerProvider extends ChangeNotifier {
     if (queueContext != null && queueContext.isNotEmpty) {
       for (final s in queueContext) {
         final item = (s.id == resolvedSong.id) ? resolvedSong : s;
-        if (item.streamUrl.isNotEmpty && seenIds.add(item.id)) {
-          smartQueue.add(item);
+        if (seenIds.add(item.id)) {
+          if (item.streamUrl.isEmpty && item.id.startsWith('yt_')) {
+            final cached = _ytMusicService.resolveCachedUrl(item.id);
+            if (cached != null && cached.isNotEmpty) {
+              smartQueue.add(item.copyWith(streamUrl: cached));
+              continue;
+            }
+          }
+          if (item.streamUrl.isNotEmpty || item.id == resolvedSong.id) {
+            smartQueue.add(item);
+          }
         }
       }
     }

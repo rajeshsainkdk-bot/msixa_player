@@ -23,6 +23,8 @@ import 'package:msixa_player/services/app_share_service.dart';
 import 'package:msixa_player/services/youtube_subscription_service.dart';
 import 'package:msixa_player/widgets/shorts_feed_view.dart';
 import 'package:msixa_player/services/open_ott_resolver_service.dart';
+import 'package:msixa_player/services/youtube_music_service.dart';
+import 'package:msixa_player/widgets/search_results_unified_widget.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -806,6 +808,76 @@ void main() {
       final genres = dramas.map((d) => d.genre).toSet();
       expect(genres.contains('Billionaire'), isTrue);
       expect(genres.contains('Romance'), isTrue);
+    });
+  });
+
+  group('20. Unified Search Results & Zero-Branding Song Title Sanitization Tests', () {
+    test('YouTubeMusicService cleanSongTitle removes promotional video tags cleanly', () {
+      expect(
+        YouTubeMusicService.cleanSongTitle('Kesariya (Official Video) | Ranbir Kapoor | Alia Bhatt'),
+        'Kesariya',
+      );
+      expect(
+        YouTubeMusicService.cleanSongTitle('Chaleya [Official Music Video] | Shah Rukh Khan'),
+        'Chaleya',
+      );
+      expect(
+        YouTubeMusicService.cleanSongTitle('Tum Hi Ho (Lyrics) - Arijit Singh | Aashiqui 2'),
+        'Tum Hi Ho - Arijit Singh',
+      );
+      expect(
+        YouTubeMusicService.cleanSongTitle('Heeriye (Full Song) | Jasleen Royal | Dulquer Salmaan'),
+        'Heeriye',
+      );
+    });
+
+    test('Song model supports instant online streaming metadata without third-party branding', () {
+      final song = Song(
+        id: 'yt_test123',
+        title: 'Apna Bana Le',
+        artist: 'Arijit Singh',
+        album: 'Studio HD Audio',
+        duration: 260,
+        streamUrl: 'https://example.com/audio.m4a',
+        coverUrl: 'https://example.com/cover.jpg',
+        genre: 'Bollywood',
+        subCategory: 'HD Audio',
+        source: 'online',
+      );
+
+      expect(song.source, 'online');
+      expect(song.subCategory, 'HD Audio');
+      expect(song.album, 'Studio HD Audio');
+      expect(song.title.contains('YouTube'), isFalse);
+      expect(song.source.contains('YouTube'), isFalse);
+    });
+  });
+
+  group('21. Native Short Dramas & Feed Playback Architecture Tests', () {
+    test('ShortsFeedView provides required global static listeners and triggers', () {
+      expect(ShortsFeedView.refreshNotifier, isNotNull);
+      expect(ShortsFeedView.isPlayingNotifier, isNotNull);
+      expect(ShortsFeedView.pauseRequestNotifier, isNotNull);
+
+      final currentRefresh = ShortsFeedView.refreshNotifier.value;
+      ShortsFeedView.refreshFeed();
+      expect(ShortsFeedView.refreshNotifier.value, currentRefresh + 1);
+
+      ShortsFeedView.pausePlayback();
+      expect(ShortsFeedView.isPlayingNotifier.value, isFalse);
+    });
+
+    test('FeedDramaItem constructs properly with series and episode models', () {
+      final drama = OpenOttResolverService.viralShortDramas.first;
+      final item = FeedDramaItem(
+        series: drama,
+        episode: drama.episodes.first,
+        episodeIndex: 0,
+      );
+
+      expect(item.series.id, drama.id);
+      expect(item.episode.episodeNumber, 1);
+      expect(item.episodeIndex, 0);
     });
   });
 }
