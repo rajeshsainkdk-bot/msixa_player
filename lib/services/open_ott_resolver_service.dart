@@ -679,7 +679,6 @@ class OpenOttResolverService {
       tagline: 'जादुई सुपरनैचुरल लव स्टोरी • 85 एपिसोड्स',
       description: 'वह अपने शांत सीधे पति को साधारण समझती रही, पर रात के 12 बजते ही सामने आया जादुई जिन्न का दिव्य सच।',
       posterUrl: 'https://i.ytimg.com/vi/LZVIQyGGIj4/hqdefault.jpg',
-      tagline: 'जादुई सुपरनैचुरल लव स्टोरी • 85 एपिसोड्स',
       totalEpisodes: '85 Episodes',
       views: '13.1M Views',
       rating: '4.9 ★',
