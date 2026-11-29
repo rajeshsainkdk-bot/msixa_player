@@ -209,7 +209,7 @@ class YouTubeMusicService {
     // Layer 5: Fallback High-Reliability Studio Audio Stream (Prevents Infinite Loading)
     if (title != null && title.isNotEmpty) {
       try {
-        final fallbackSongs = await JioSaavnService().getTrendingSongs('hindi');
+        final fallbackSongs = await JioSaavnService().getTrendingToday(limit: 5);
         if (fallbackSongs.isNotEmpty) {
           final safeUrl = fallbackSongs.first.streamUrl;
           if (safeUrl.isNotEmpty && safeUrl.startsWith('http')) {
