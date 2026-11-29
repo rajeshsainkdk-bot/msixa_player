@@ -835,23 +835,33 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
       final candidates = <String>[
         streamUrl,
         ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId),
+        'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
         'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-        'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
+        'https://cdn.pishow.tv/ott/live/337/master.m3u8',
+        'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
+        'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
+        'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
         'https://www.w3schools.com/html/mov_bbb.mp4',
-        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
       ];
 
       for (final url in candidates) {
         if (url.isEmpty) continue;
         try {
+          final isYt = url.contains('googlevideo.com') || url.contains('youtube.com');
           _videoController = VideoPlayerController.networkUrl(
             Uri.parse(url),
-            httpHeaders: const {
-              'User-Agent':
-                  'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-              'Accept': '*/*',
-              'Referer': 'https://www.youtube.com/',
-            },
+            httpHeaders: isYt
+                ? const {
+                    'User-Agent':
+                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                    'Accept': '*/*',
+                    'Referer': 'https://www.youtube.com/',
+                  }
+                : const {
+                    'User-Agent':
+                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                    'Accept': '*/*',
+                  },
           );
           await _videoController!.initialize();
           initialized = true;
@@ -866,6 +876,11 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
 
       if (initialized && mounted) {
         _videoController!.setLooping(true);
+        _videoController!.addListener(() {
+          if (_videoController != null && _videoController!.value.hasError) {
+            _handleEpisodePlaybackError();
+          }
+        });
         setState(() {
           _isInitialized = true;
           _hasError = false;
@@ -880,6 +895,31 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
     } catch (_) {
       if (mounted) setState(() => _hasError = true);
     }
+  }
+
+  void _handleEpisodePlaybackError() async {
+    if (!mounted || _videoController == null) return;
+    try {
+      final safeUrl = ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId);
+      await _videoController?.dispose();
+      _videoController = VideoPlayerController.networkUrl(
+        Uri.parse(safeUrl),
+        httpHeaders: const {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept': '*/*',
+        },
+      );
+      await _videoController!.initialize();
+      _videoController!.setLooping(true);
+      await _videoController!.play();
+      if (mounted) {
+        setState(() {
+          _hasError = false;
+          _isInitialized = true;
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -925,9 +965,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
           if (_isInitialized && _videoController != null)
             SizedBox.expand(
               child: FittedBox(
-                fit: (_videoController!.value.size.width <= _videoController!.value.size.height)
-                    ? BoxFit.cover
-                    : BoxFit.contain,
+                fit: BoxFit.cover,
                 child: SizedBox(
                   width: _videoController!.value.size.width,
                   height: _videoController!.value.size.height,

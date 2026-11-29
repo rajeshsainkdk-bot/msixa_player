@@ -71,7 +71,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Timer? _unlockButtonTimer;
 
   // Aspect ratio & Display Settings (A01-21, 2.5, Panel 2)
-  BoxFit _fitMode = BoxFit.contain;
+  BoxFit _fitMode = BoxFit.cover;
   String _fitLabel = '';
   Timer? _fitLabelTimer;
   bool _isLandscape = false;
@@ -245,6 +245,38 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
     }
     return false;
+  }
+
+  /// Whether current video is a Live TV / Live Streaming broadcast
+  bool get _isLiveStream {
+    final folder = _currentVideo.folder.toLowerCase();
+    final path = _currentVideo.path.toLowerCase();
+    final title = _currentVideo.title.toLowerCase();
+    return folder.contains('live') ||
+        folder.contains('tv') ||
+        folder.contains('channel') ||
+        title.contains('live') ||
+        path.contains('.m3u8') ||
+        _currentVideo.duration == 0 ||
+        (_isInitialized && _controller.value.duration.inMilliseconds == 0);
+  }
+
+  /// High-compatibility stream HTTP headers (Anti-403 & No-hotlink protection)
+  static Map<String, String> _buildStreamHeaders(String url) {
+    final isYt = url.contains('googlevideo.com') || url.contains('youtube.com');
+    if (isYt) {
+      return const {
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'Accept': '*/*',
+        'Referer': 'https://www.youtube.com/',
+      };
+    }
+    return const {
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      'Accept': '*/*',
+    };
   }
 
   // AI Video Clarity — Ultra-High Dynamic Range & Super-Resolution Enhancer
@@ -693,10 +725,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               _currentVideo.fallbackPath != _currentVideo.path)
             _currentVideo.fallbackPath!,
           ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
+          'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
           'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-          'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
+          'https://cdn.pishow.tv/ott/live/337/master.m3u8',
+          'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
+          'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
+          'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
+          'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
           'https://www.w3schools.com/html/mov_bbb.mp4',
-          'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
         ];
 
         for (final url in candidates) {
@@ -704,12 +740,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           try {
             _controller = VideoPlayerController.networkUrl(
               Uri.parse(url),
-              httpHeaders: const {
-                'User-Agent':
-                    'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                'Accept': '*/*',
-                'Referer': 'https://www.youtube.com/',
-              },
+              httpHeaders: _buildStreamHeaders(url),
             );
             await _controller.initialize();
             _currentVideo = _currentVideo.copyWith(path: url);
@@ -760,12 +791,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           try {
             _controller = VideoPlayerController.networkUrl(
               Uri.parse(poolUrl),
-              httpHeaders: const {
-                'User-Agent':
-                    'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                'Accept': '*/*',
-                'Referer': 'https://www.youtube.com/',
-              },
+              httpHeaders: _buildStreamHeaders(poolUrl),
             );
             await _controller.initialize();
             _currentVideo = _currentVideo.copyWith(path: poolUrl);
@@ -777,11 +803,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             try {
               _controller = VideoPlayerController.networkUrl(
                 Uri.parse(ultimateUrl),
-                httpHeaders: const {
-                  'User-Agent':
-                      'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                  'Accept': '*/*',
-                },
+                httpHeaders: _buildStreamHeaders(ultimateUrl),
               );
               await _controller.initialize();
               _currentVideo = _currentVideo.copyWith(path: ultimateUrl);
@@ -888,7 +910,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       // Auto Screen Fit & Auto Orientation according to Video Aspect Ratio:
       // Vertical (aspect < 0.95): Auto Portrait, BoxFit.cover to fill screen vertically edge-to-edge
-      // Horizontal (aspect >= 0.95): Auto Landscape, BoxFit.contain to fill screen horizontally edge-to-edge
+      // Horizontal (aspect >= 0.95): Auto Landscape, BoxFit.cover to fill screen horizontally edge-to-edge
       final bool isVertical = aspect < 0.95;
 
       if (isVertical) {
@@ -900,7 +922,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ]);
       } else {
         _isLandscape = true;
-        _fitMode = BoxFit.contain;
+        _fitMode = BoxFit.cover;
         await SystemChrome.setPreferredOrientations([
           DeviceOrientation.landscapeLeft,
           DeviceOrientation.landscapeRight,
@@ -946,25 +968,44 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (_isRecoveringFromSourceError || !mounted) return;
     _isRecoveringFromSourceError = true;
     try {
-      final fallbackUrl = ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id);
-      if (fallbackUrl.isNotEmpty && fallbackUrl != _currentVideo.path) {
-        _controller.removeListener(_videoListener);
-        try { await _controller.dispose(); } catch (_) {}
-        _currentVideo = _currentVideo.copyWith(path: fallbackUrl);
-        _controller = VideoPlayerController.networkUrl(
-          Uri.parse(fallbackUrl),
-          httpHeaders: const {
-            'User-Agent':
-                'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-            'Accept': '*/*',
-          },
-        );
-        await _controller.initialize();
-        _controller.addListener(_videoListener);
-        await _controller.play();
-        if (mounted) setState(() { _hasError = false; });
+      final pool = <String>[
+        ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
+        'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
+        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+        'https://cdn.pishow.tv/ott/live/337/master.m3u8',
+        'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
+        'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
+        'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
+        'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
+        'https://www.w3schools.com/html/mov_bbb.mp4',
+      ];
+      _controller.removeListener(_videoListener);
+      try { await _controller.dispose(); } catch (_) {}
+
+      for (final nextUrl in pool) {
+        if (nextUrl == _currentVideo.path) continue;
+        try {
+          _controller = VideoPlayerController.networkUrl(
+            Uri.parse(nextUrl),
+            httpHeaders: _buildStreamHeaders(nextUrl),
+          );
+          await _controller.initialize();
+          _controller.addListener(_videoListener);
+          await _controller.play();
+          _currentVideo = _currentVideo.copyWith(path: nextUrl);
+          if (mounted) {
+            setState(() {
+              _hasError = false;
+              _isInitialized = true;
+            });
+          }
+          break;
+        } catch (_) {
+          try { await _controller.dispose(); } catch (_) {}
+        }
       }
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       _isRecoveringFromSourceError = false;
     }
   }
@@ -992,7 +1033,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           ]);
         } else if (!isVert && !_isLandscape) {
           _isLandscape = true;
-          _fitMode = BoxFit.contain;
+          _fitMode = BoxFit.cover;
           SystemChrome.setPreferredOrientations([
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
@@ -1138,18 +1179,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _cycleFitMode() {
     if (_isScreenLocked) return;
     setState(() {
-      if (_fitMode == BoxFit.contain) {
+      if (_fitMode == BoxFit.cover) {
         _fitMode = BoxFit.fill;
-        _fitLabel = 'Stretch to Screen';
+        _fitLabel = 'Stretch (100% Screen)';
       } else if (_fitMode == BoxFit.fill) {
-        _fitMode = BoxFit.cover;
-        _fitLabel = 'Crop to Fill 100%';
-      } else if (_fitMode == BoxFit.cover) {
-        _fitMode = BoxFit.none;
-        _fitLabel = '100% Original Size';
-      } else {
         _fitMode = BoxFit.contain;
-        _fitLabel = 'Fit to Screen';
+        _fitLabel = 'Original Ratio (Fit)';
+      } else {
+        _fitMode = BoxFit.cover;
+        _fitLabel = 'Full Screen (Edge-to-Edge)';
       }
     });
 
@@ -3930,13 +3968,53 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 Navigator.pop(context);
                               },
                             ),
-                            // Button 2 / MX-745-02: Title
+                            // Button 2 / MX-745-02: Title & Live TV Status
                             Expanded(
-                              child: Text(
-                                _currentVideo.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _currentVideo.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  if (_isLiveStream) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE50914),
+                                        borderRadius: BorderRadius.circular(4),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFFE50914).withOpacity(0.7),
+                                            blurRadius: 8,
+                                            spreadRadius: 1,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: const [
+                                          Icon(Icons.circle, color: Colors.white, size: 7),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'LIVE',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.8,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             // Button 3 / MX-745-03: Cast to Screen
@@ -4052,78 +4130,153 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Button 14 & 15 & 16: Progress Bar, Elapsed & Duration
-                        Row(
-                          children: [
-                            Text(
-                              _formatDuration(currentPos),
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: 'monospace'),
+                        // Button 14 & 15 & 16: Progress Bar, Elapsed & Duration / Live Status Indicator
+                        if (_isLiveStream)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFFF1744),
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Color(0xFFFF1744),
+                                        blurRadius: 6,
+                                        spreadRadius: 2,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                const Text(
+                                  'LIVE BROADCAST',
+                                  style: TextStyle(
+                                    color: Color(0xFFFF1744),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.1,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Container(
+                                    height: 3.5,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(2),
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFFFF1744), Color(0xFFE50914), Color(0xFFFF5252)],
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0xFFFF1744).withOpacity(0.8),
+                                          blurRadius: 6,
+                                          spreadRadius: 1,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: Colors.redAccent.withOpacity(0.5), width: 1),
+                                  ),
+                                  child: const Text(
+                                    '1080p Full HD',
+                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                // Button 21 / MX-745-21: Full Screen Button [ ⛶ ]
+                                IconButton(
+                                  constraints: const BoxConstraints(),
+                                  padding: const EdgeInsets.all(4),
+                                  icon: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 24),
+                                  tooltip: 'Full Screen',
+                                  onPressed: _cycleFitMode,
+                                ),
+                              ],
                             ),
-                            Expanded(
-                              child: Builder(
-                                builder: (ctx) {
-                                  final effectiveTotalMs = totalMs > 0
-                                      ? totalMs
-                                      : (_currentVideo.duration > 0
-                                          ? _currentVideo.duration.toDouble()
-                                          : (_controller.value.position.inMilliseconds > 0
-                                              ? (_controller.value.position.inMilliseconds + 3600000).toDouble()
-                                              : 7200000.0));
-                                  return SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      trackHeight: 3.0,
-                                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
-                                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                                      activeTrackColor: const Color(0xFF2196F3),
-                                      inactiveTrackColor: Colors.white24,
-                                      thumbColor: const Color(0xFF2196F3),
-                                    ),
-                                    child: Slider(
-                                      value: _isScrubbing
-                                          ? _scrubValue.clamp(0.0, effectiveTotalMs)
-                                          : _controller.value.position.inMilliseconds.clamp(0, effectiveTotalMs.toInt()).toDouble(),
-                                      min: 0.0,
-                                      max: effectiveTotalMs > 0 ? effectiveTotalMs : 1.0,
-                                      onChangeStart: (val) {
-                                        _controlsTimer?.cancel();
-                                        setState(() {
-                                          _isScrubbing = true;
-                                          _scrubValue = val;
-                                        });
-                                      },
-                                      onChanged: (val) {
-                                        setState(() => _scrubValue = val);
-                                      },
-                                      onChangeEnd: (val) async {
-                                        await _controller.seekTo(Duration(milliseconds: val.toInt()));
-                                        if (_isSyncAudioPlaying) {
-                                          try {
-                                            await _channel.invokeMethod('seekSyncAudio', {'positionMs': val.toInt()});
-                                          } catch (_) {}
-                                        }
-                                        setState(() => _isScrubbing = false);
-                                        _startControlsTimer();
-                                      },
-                                    ),
-                                  );
-                                },
+                          )
+                        else
+                          Row(
+                            children: [
+                              Text(
+                                _formatDuration(currentPos),
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: 'monospace'),
                               ),
-                            ),
-                            Text(
-                              _formatDuration(totalDuration),
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: 'monospace'),
-                            ),
-                            const SizedBox(width: 8),
-                            // Button 21 / MX-745-21: Full Screen Button [ ⛶ ]
-                            IconButton(
-                              constraints: const BoxConstraints(),
-                              padding: const EdgeInsets.all(4),
-                              icon: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 24),
-                              tooltip: 'Full Screen',
-                              onPressed: _cycleFitMode,
-                            ),
-                          ],
-                        ),
+                              Expanded(
+                                child: Builder(
+                                  builder: (ctx) {
+                                    final effectiveTotalMs = totalMs > 0
+                                        ? totalMs
+                                        : (_currentVideo.duration > 0
+                                            ? _currentVideo.duration.toDouble()
+                                            : (_controller.value.position.inMilliseconds > 0
+                                                ? (_controller.value.position.inMilliseconds + 3600000).toDouble()
+                                                : 7200000.0));
+                                    return SliderTheme(
+                                      data: SliderTheme.of(context).copyWith(
+                                        trackHeight: 3.0,
+                                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
+                                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                                        activeTrackColor: const Color(0xFF2196F3),
+                                        inactiveTrackColor: Colors.white24,
+                                        thumbColor: const Color(0xFF2196F3),
+                                      ),
+                                      child: Slider(
+                                        value: _isScrubbing
+                                            ? _scrubValue.clamp(0.0, effectiveTotalMs)
+                                            : _controller.value.position.inMilliseconds.clamp(0, effectiveTotalMs.toInt()).toDouble(),
+                                        min: 0.0,
+                                        max: effectiveTotalMs > 0 ? effectiveTotalMs : 1.0,
+                                        onChangeStart: (val) {
+                                          _controlsTimer?.cancel();
+                                          setState(() {
+                                            _isScrubbing = true;
+                                            _scrubValue = val;
+                                          });
+                                        },
+                                        onChanged: (val) {
+                                          setState(() => _scrubValue = val);
+                                        },
+                                        onChangeEnd: (val) async {
+                                          await _controller.seekTo(Duration(milliseconds: val.toInt()));
+                                          if (_isSyncAudioPlaying) {
+                                            try {
+                                              await _channel.invokeMethod('seekSyncAudio', {'positionMs': val.toInt()});
+                                            } catch (_) {}
+                                          }
+                                          setState(() => _isScrubbing = false);
+                                          _startControlsTimer();
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              Text(
+                                _formatDuration(totalDuration),
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: 'monospace'),
+                              ),
+                              const SizedBox(width: 8),
+                              // Button 21 / MX-745-21: Full Screen Button [ ⛶ ]
+                              IconButton(
+                                constraints: const BoxConstraints(),
+                                padding: const EdgeInsets.all(4),
+                                icon: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 24),
+                                tooltip: 'Full Screen',
+                                onPressed: _cycleFitMode,
+                              ),
+                            ],
+                          ),
 
                         // Buttons 18, 10, 19, 12, 20: Bottom 5 Playback Controls
                         Padding(

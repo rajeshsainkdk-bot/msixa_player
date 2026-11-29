@@ -220,13 +220,15 @@ class ShortsService {
 
   /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
   static const List<String> _reliableStreamPool = [
+    'https://amg01408-amg01408c7-amgplt0747.playout.now3.amagi.tv/b4umo001/playlist.m3u8',
     'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-    'https://amg01408-amg01408c5-amgplt0747.playout.now3.amagi.tv/b4um001/playlist.m3u8',
-    'https://www.w3schools.com/html/mov_bbb.mp4',
+    'https://cdn.pishow.tv/ott/live/337/master.m3u8',
+    'https://amg01408-amg01408c6-amgplt0747.playout.now3.amagi.tv/b4ua001/playlist.m3u8',
+    'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
     'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
     'https://wiselp.wiseplayout.com/9X_Jalwa/master.m3u8',
+    'https://www.w3schools.com/html/mov_bbb.mp4',
     'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-    'https://live-dangal.akamaized.net/liveabr/playlist.m3u8',
   ];
 
   /// High-reliability CDN stream URL

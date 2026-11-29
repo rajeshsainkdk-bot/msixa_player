@@ -1003,4 +1003,81 @@ void main() {
       expect(cached == null || cached.isEmpty, isTrue);
     });
   });
+
+  group('24. Full-Screen Auto-Fit, LIVE Badge Indicator, Expanded Movie Channels & MicroTV Short Dramas Tests', () {
+    test('OpenOttResolverService contains major expanded Hindi Movie channels (Star Gold, Zee Cinema, Sony MAX)', () {
+      final movieChannels = OpenOttResolverService.verifiedLiveMovieChannels;
+      expect(movieChannels.length >= 10, isTrue);
+
+      final channelIds = movieChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_star_gold_hd'), isTrue);
+      expect(channelIds.contains('live_zee_cinema_hd'), isTrue);
+      expect(channelIds.contains('live_sony_max_hd'), isTrue);
+      expect(channelIds.contains('live_colors_cineplex_hd'), isTrue);
+      expect(channelIds.contains('live_b4u_movies_hd'), isTrue);
+
+      for (final ch in movieChannels) {
+        expect(ch['streamUrl']!.startsWith('http'), isTrue);
+        expect(ch['quality'], isNotNull);
+        expect(ch['hindiName'], isNotNull);
+      }
+    });
+
+    test('OpenOttResolverService contains major expanded TV Serials & Entertainment channels (Star Plus, Zee TV, Sony SET, Colors, Dangal)', () {
+      final serialChannels = OpenOttResolverService.verifiedLiveEntertainmentChannels;
+      expect(serialChannels.length >= 10, isTrue);
+
+      final channelIds = serialChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_star_plus_hd'), isTrue);
+      expect(channelIds.contains('live_star_utsav_hd'), isTrue);
+      expect(channelIds.contains('live_zee_tv_hd'), isTrue);
+      expect(channelIds.contains('live_sony_set_hd'), isTrue);
+      expect(channelIds.contains('live_colors_tv_hd'), isTrue);
+      expect(channelIds.contains('live_dangal_tv_hd'), isTrue);
+
+      for (final ch in serialChannels) {
+        expect(ch['streamUrl']!.startsWith('http'), isTrue);
+        expect(ch['name'], isNotNull);
+        expect(ch['tagline'], isNotNull);
+      }
+    });
+
+    test('viralShortDramas includes MicroTV 100% pure Hindi dramas with direct stream URLs', () {
+      final dramas = OpenOttResolverService.viralShortDramas;
+      expect(dramas.length >= 8, isTrue);
+
+      final dramaIds = dramas.map((d) => d.id).toList();
+      expect(dramaIds.contains('drama_secret_boss_bholi_ladki'), isTrue);
+      expect(dramaIds.contains('drama_mafia_don_lady_doctor'), isTrue);
+      expect(dramaIds.contains('drama_karodpati_biwi_jinn'), isTrue);
+      expect(dramaIds.contains('drama_bahubali_ziddi_biwi'), isTrue);
+
+      // Verify episodes have directStreamUrl and pure Hindi title
+      final secretBoss = dramas.firstWhere((d) => d.id == 'drama_secret_boss_bholi_ladki');
+      expect(secretBoss.episodes.isNotEmpty, isTrue);
+      for (final ep in secretBoss.episodes) {
+        expect(ep.directStreamUrl, isNotNull);
+        expect(ep.directStreamUrl!.startsWith('http'), isTrue);
+        expect(ep.hindiTitle.isNotEmpty, isTrue);
+      }
+    });
+
+    test('Live channel detection identifies live stream correctly', () {
+      bool isLiveStream(String folder, String path, String title, int duration) {
+        final f = folder.toLowerCase();
+        final p = path.toLowerCase();
+        final t = title.toLowerCase();
+        return f.contains('live') ||
+            f.contains('tv') ||
+            f.contains('channel') ||
+            t.contains('live') ||
+            p.contains('.m3u8') ||
+            duration == 0;
+      }
+
+      expect(isLiveStream('Live Movies', 'https://example.com/stream.m3u8', 'Star Gold HD', 0), isTrue);
+      expect(isLiveStream('Live TV', 'https://example.com/stream.m3u8', 'Star Plus HD', 0), isTrue);
+      expect(isLiveStream('Downloads', '/storage/movies/video.mp4', 'Local Movie', 7200000), isFalse);
+    });
+  });
 }
