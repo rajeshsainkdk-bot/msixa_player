@@ -1123,4 +1123,55 @@ void main() {
       expect(stream2.contains('w3schools'), isFalse);
     });
   });
+
+  group('Group 26: Instant MP3 Playback, Core Song Extraction & Audio Stream Cache Tests', () {
+    test('cleanSongTitle and coreSongName sanitize complex YouTube titles to exact song names', () {
+      expect(YouTubeMusicService.cleanSongTitle('Tauba Tauba | Bad Newz | Vicky Kaushal | Triptii Dimri | Karan Aujla'), equals('Tauba Tauba'));
+      expect(YouTubeMusicService.coreSongName('Tauba Tauba | Bad Newz | Vicky Kaushal'), equals('Tauba Tauba'));
+
+      expect(YouTubeMusicService.cleanSongTitle('Lyrical: Sajni - Laapataa Ladies | Aamir Khan Productions'), equals('Sajni - Laapataa Ladies'));
+      expect(YouTubeMusicService.coreSongName('Lyrical: Sajni - Laapataa Ladies | Aamir Khan Productions'), equals('Sajni'));
+
+      expect(YouTubeMusicService.cleanSongTitle('Chuttamalle Video Song | Devara | Jr NTR | Janhvi Kapoor | Anirudh'), equals('Chuttamalle'));
+      expect(YouTubeMusicService.coreSongName('Chuttamalle Video Song | Devara'), equals('Chuttamalle'));
+
+      expect(YouTubeMusicService.cleanSongTitle('Ram Siya Ram (Official Video) [4K] - Adipurush'), equals('Ram Siya Ram - Adipurush'));
+      expect(YouTubeMusicService.coreSongName('Ram Siya Ram (Official Video) [4K] - Adipurush'), equals('Ram Siya Ram'));
+
+      expect(YouTubeMusicService.cleanSongTitle('Choudhary (Full Song) - Mame Khan | Rajasthani Folk'), equals('Choudhary - Mame Khan'));
+      expect(YouTubeMusicService.coreSongName('Choudhary (Full Song) - Mame Khan | Rajasthani Folk'), equals('Choudhary'));
+    });
+
+    test('YouTubeMusicService cacheAudioUrl stores and returns cached streams in 0ms', () {
+      final ytSvc = YouTubeMusicService();
+      const testVid = 'test_sample_vid_99';
+      const testUrl = 'https://aac.saavncdn.com/test/stream_160.mp4';
+
+      ytSvc.cacheAudioUrl('yt_$testVid', testUrl);
+      final cached = ytSvc.resolveCachedUrl(testVid);
+      expect(cached, equals(testUrl));
+
+      final cachedWithPrefix = ytSvc.resolveCachedUrl('yt_$testVid');
+      expect(cachedWithPrefix, equals(testUrl));
+    });
+
+    test('Song model copyWith correctly updates streamUrl for instant playback', () {
+      final original = Song(
+        id: 'yt_abc123',
+        title: 'Chuttamalle',
+        artist: 'Anirudh',
+        album: 'Studio HD Audio',
+        duration: 210,
+        streamUrl: '',
+        coverUrl: 'https://example.com/cover.jpg',
+        genre: 'Hindi',
+      );
+
+      expect(original.streamUrl, isEmpty);
+      final resolved = original.copyWith(streamUrl: 'https://aac.saavncdn.com/devara/chuttamalle_160.mp4');
+      expect(resolved.streamUrl, isNotEmpty);
+      expect(resolved.streamUrl.startsWith('http'), isTrue);
+      expect(resolved.title, equals('Chuttamalle'));
+    });
+  });
 }

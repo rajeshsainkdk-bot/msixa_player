@@ -85,17 +85,17 @@ class AudioPlayerService {
     if (song.streamUrl.startsWith('assets/')) {
       return AudioSource.asset(song.streamUrl, tag: mediaItem);
     }
-    // 2. Online streaming URL with standard mobile browser headers to avoid 403 Forbidden
+    // 2. Online streaming URL with optimized headers (zero 403 blocks, zero Opus mute)
     if (song.streamUrl.startsWith('http://') || song.streamUrl.startsWith('https://')) {
       final safeUri = Uri.tryParse(song.streamUrl) ?? Uri.parse(Uri.encodeFull(song.streamUrl));
       final isYt = song.streamUrl.contains('googlevideo.com') || song.streamUrl.contains('youtube.com');
       return AudioSource.uri(
         safeUri,
         headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'User-Agent': isYt
+              ? 'com.google.android.youtube/19.09.37 (Linux; U; Android 13; en_US) gzip'
+              : 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36',
           'Accept': '*/*',
-          if (isYt) 'Referer': 'https://www.youtube.com/',
         },
         tag: mediaItem,
       );

@@ -859,9 +859,7 @@ class MainActivity: AudioServiceActivity() {
                             val decryptedBytes = cipher.doFinal(decoded)
                             var url = String(decryptedBytes, Charsets.UTF_8)
                             if (url.contains("_96.mp4")) {
-                                url = url.replace("_96.mp4", "_320.mp4")
-                            } else if (url.contains("_160.mp4")) {
-                                url = url.replace("_160.mp4", "_320.mp4")
+                                url = url.replace("_96.mp4", "_160.mp4")
                             }
                             result.success(url)
                         }
@@ -883,8 +881,7 @@ class MainActivity: AudioServiceActivity() {
                                     val decoded = android.util.Base64.decode(enc, android.util.Base64.DEFAULT)
                                     val decryptedBytes = cipher.doFinal(decoded)
                                     var url = String(decryptedBytes, Charsets.UTF_8)
-                                    if (url.contains("_96.mp4")) url = url.replace("_96.mp4", "_320.mp4")
-                                    else if (url.contains("_160.mp4")) url = url.replace("_160.mp4", "_320.mp4")
+                                    if (url.contains("_96.mp4")) url = url.replace("_96.mp4", "_160.mp4")
                                     url
                                 }
                             } catch (_: Throwable) { "" }

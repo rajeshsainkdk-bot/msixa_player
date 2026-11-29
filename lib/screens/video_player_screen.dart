@@ -11,6 +11,7 @@ import '../models/video_item.dart';
 import '../providers/player_provider.dart';
 import '../services/device_video_service.dart';
 import '../services/shorts_service.dart';
+import '../services/language_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/video_thumbnail_widget.dart';
 
@@ -947,22 +948,50 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  int _autoRetryCount = 0;
   bool _isRecoveringFromSourceError = false;
 
   void _handlePlaybackSourceError() async {
     if (_isRecoveringFromSourceError || !mounted) return;
     _isRecoveringFromSourceError = true;
     try {
+      _controller.removeListener(_videoListener);
+      try { await _controller.dispose(); } catch (_) {}
+
+      // Auto-reconnect up to 3 times for transient HLS packet drops with quick 700ms backoff
+      if (_autoRetryCount < 3) {
+        _autoRetryCount++;
+        await Future.delayed(const Duration(milliseconds: 700));
+        final streamUrl = _currentVideo.path;
+        if (streamUrl.isNotEmpty && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
+          try {
+            _controller = VideoPlayerController.networkUrl(
+              Uri.parse(streamUrl),
+              httpHeaders: _buildStreamHeaders(streamUrl),
+            );
+            await _controller.initialize();
+            _controller.addListener(_videoListener);
+            await _controller.play();
+            if (mounted) {
+              setState(() {
+                _hasError = false;
+                _isInitialized = true;
+              });
+            }
+            return;
+          } catch (_) {
+            try { await _controller.dispose(); } catch (_) {}
+          }
+        }
+      }
+
+      // If primary failed 3 times and a valid fallback stream exists, switch to fallback
       final fallbackUrl = (_currentVideo.fallbackPath != null &&
               _currentVideo.fallbackPath!.isNotEmpty &&
               _currentVideo.fallbackPath != _currentVideo.path)
           ? _currentVideo.fallbackPath!
           : null;
 
-      _controller.removeListener(_videoListener);
-      try { await _controller.dispose(); } catch (_) {}
-
-      bool recovered = false;
       if (fallbackUrl != null) {
         try {
           _controller = VideoPlayerController.networkUrl(
@@ -973,22 +1002,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           _controller.addListener(_videoListener);
           await _controller.play();
           _currentVideo = _currentVideo.copyWith(path: fallbackUrl);
-          recovered = true;
           if (mounted) {
             setState(() {
               _hasError = false;
               _isInitialized = true;
+              _autoRetryCount = 0;
             });
           }
+          return;
         } catch (_) {
           try { await _controller.dispose(); } catch (_) {}
         }
       }
 
-      if (!recovered && mounted) {
+      if (mounted) {
         setState(() {
           _hasError = true;
-          _errorMessage = '${_currentVideo.title} स्ट्रीम पुनः कनेक्ट की जा रही है... कृपया री-ट्राई दबाएं।';
+          _errorMessage = '${_currentVideo.title} स्ट्रीम सर्वर से कनेक्ट नहीं हो सकी। कृपया पुनः प्रयास करें।';
         });
       }
     } catch (_) {
@@ -3539,12 +3569,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   children: [
                     const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 52),
                     const SizedBox(height: 12),
-                    const Text('Video Stream Connecting...', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(
+                      LanguageService().isHindi ? 'स्ट्रीम पुनः कनेक्ट की जा रही है...' : 'Connecting to Stream...',
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'स्ट्रीम सर्वर से पुनः कनेक्ट किया जा रहा है। कृपया री-ट्राई दबाएं।',
+                    Text(
+                      LanguageService().isHindi
+                          ? '${_currentVideo.title} स्ट्रीम सर्वर से कनेक्ट नहीं हो सकी। कृपया पुनः प्रयास करें।'
+                          : 'Could not connect to ${_currentVideo.title}. Please tap retry.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
@@ -3552,14 +3587,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       onPressed: () {
                         setState(() {
                           _hasError = false;
-                          _currentVideo = _currentVideo.copyWith(
-                            path: ShortsService().getFallbackStreamUrl(_currentVideo.folder, _currentVideo.id),
-                          );
+                          _autoRetryCount = 0;
                         });
                         _initializeVideo();
                       },
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Retry Playback'),
+                      label: Text(LanguageService().isHindi ? 'पुनः चलाएं' : 'Retry Playback'),
                     ),
                   ],
                 ),

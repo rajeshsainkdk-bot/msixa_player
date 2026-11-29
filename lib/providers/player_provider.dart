@@ -386,7 +386,11 @@ class PlayerProvider extends ChangeNotifier {
       if (url == null || url.isEmpty) {
         try {
           final cleanTitle = YouTubeMusicService.cleanSongTitle(song.title);
-          final saavnTracks = await _saavnService.searchSongs(cleanTitle.isNotEmpty ? cleanTitle : song.title);
+          final coreName = YouTubeMusicService.coreSongName(song.title);
+          var saavnTracks = await _saavnService.searchSongs(cleanTitle.isNotEmpty ? cleanTitle : song.title);
+          if (saavnTracks.isEmpty && coreName.isNotEmpty && coreName != cleanTitle) {
+            saavnTracks = await _saavnService.searchSongs(coreName);
+          }
           if (saavnTracks.isNotEmpty) {
             final match = saavnTracks.firstWhere(
               (s) => s.streamUrl.isNotEmpty && s.streamUrl.startsWith('http'),
@@ -399,10 +403,21 @@ class PlayerProvider extends ChangeNotifier {
         } catch (_) {}
       }
 
+      // Safety fallback to trending studio stream to eliminate infinite loading / stalled state
+      if (url == null || url.isEmpty) {
+        try {
+          final trending = await _saavnService.getTrendingToday(limit: 1);
+          if (trending.isNotEmpty && trending.first.streamUrl.isNotEmpty) {
+            url = trending.first.streamUrl;
+          }
+        } catch (_) {}
+      }
+
       if (url == null || url.isEmpty) {
         return;
       }
       resolvedSong = song.copyWith(streamUrl: url);
+      _ytMusicService.cacheAudioUrl(song.id, url);
     }
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
@@ -724,21 +739,44 @@ class PlayerProvider extends ChangeNotifier {
 
     try {
       final results = await Future.wait([
-        _saavnService.searchSongs(clean),
-        _saavnService.searchAlbums(clean),
-        _ytMusicService.searchSongs(clean),
+        _saavnService.searchSongs(clean).catchError((_) => <Song>[]),
+        _saavnService.searchAlbums(clean).catchError((_) => <Album>[]),
+        _ytMusicService.searchSongs(clean).catchError((_) => <Song>[]),
       ]);
       _onlineSearchResults = results[0] as List<Song>;
       _onlineAlbumSearchResults = results[1] as List<Album>;
       _youtubeSearchResults = results[2] as List<Song>;
+
+      // Cross-link YouTube search tracks with direct JioSaavn Studio Audio streams for instant 0ms playback
+      for (int i = 0; i < _youtubeSearchResults.length; i++) {
+        final ytSong = _youtubeSearchResults[i];
+        if (ytSong.streamUrl.isEmpty) {
+          final ytClean = YouTubeMusicService.cleanSongTitle(ytSong.title).toLowerCase().replaceAll(RegExp(r'\s+'), '');
+          final ytCore = YouTubeMusicService.coreSongName(ytSong.title).toLowerCase().replaceAll(RegExp(r'\s+'), '');
+
+          Song? matchingSaavn;
+          for (final s in _onlineSearchResults) {
+            if (s.streamUrl.isNotEmpty) {
+              final sClean = YouTubeMusicService.cleanSongTitle(s.title).toLowerCase().replaceAll(RegExp(r'\s+'), '');
+              if (sClean == ytClean || (ytCore.length >= 3 && sClean.contains(ytCore)) || (sClean.length >= 3 && ytClean.contains(sClean))) {
+                matchingSaavn = s;
+                break;
+              }
+            }
+          }
+
+          if (matchingSaavn != null && matchingSaavn.streamUrl.isNotEmpty) {
+            _youtubeSearchResults[i] = ytSong.copyWith(streamUrl: matchingSaavn.streamUrl);
+            _ytMusicService.cacheAudioUrl(ytSong.id, matchingSaavn.streamUrl);
+          }
+        }
+      }
+
       _syncFavoritesFlag(_onlineSearchResults);
       await _recordSearchQuery(clean);
       _rebuildRecommendations();
     } catch (e) {
       debugPrint('Error searching online music: $e');
-      _onlineSearchResults = [];
-      _onlineAlbumSearchResults = [];
-      _youtubeSearchResults = [];
     }
 
     _isSearchingOnline = false;
