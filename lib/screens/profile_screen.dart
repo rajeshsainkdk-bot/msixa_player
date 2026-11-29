@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../services/cloud_backend_service.dart';
 import '../services/language_service.dart';
 import '../services/update_service.dart';
 import '../services/app_share_service.dart';
-import '../providers/player_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/mini_player.dart';
 import 'equalizer_screen.dart';
 
+/// ==========================================
+/// SCREEN 3: MY PROFILE SCREEN
+/// Matching UI Reference (Mockup Screen 3)
+/// ==========================================
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({Key? key}) : super(key: key);
 
@@ -23,559 +25,541 @@ class ProfileScreen extends StatelessWidget {
         final lang = LanguageService();
         final user = backend.currentUser;
 
-        final joinDateFormatted = user != null
-            ? DateFormat('dd MMM yyyy, hh:mm a').format(user.createdAt)
-            : 'N/A';
-
         return Scaffold(
-          backgroundColor: const Color(0xFF0B0F19),
+          backgroundColor: const Color(0xFF070B14),
           bottomNavigationBar: const MiniPlayer(),
           appBar: AppBar(
-            backgroundColor: const Color(0xFF131A2A),
+            backgroundColor: const Color(0xFF070B14),
             elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+              onPressed: () => Navigator.pop(context),
+            ),
             title: Text(
-              lang.t('profile_title'),
-              style: GoogleFonts.syne(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+              'My Profile',
+              style: GoogleFonts.syne(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
             actions: [
-              // Language switcher pill in Profile AppBar
-              InkWell(
-                onTap: () => lang.toggleLanguage(),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  margin: const EdgeInsets.only(right: 14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0B101D),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.language_rounded, size: 14, color: Color(0xFF00E5FF)),
-                      const SizedBox(width: 4),
-                      Text(
-                        lang.displayLabel,
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
+              IconButton(
+                icon: const Icon(Icons.settings_outlined, color: Colors.white),
+                onPressed: () => _showSettingsSheet(context, lang),
               ),
+              const SizedBox(width: 8),
             ],
           ),
           body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 1. User Header Avatar Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF131A2A),
-                    const Color(0xFF101B33),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.2)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF00E5FF), Color(0xFF4F46E5)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Column(
+              children: [
+                // 1. Profile Header Card (Avatar with Glowing Neon Ring + Edit Pencil)
+                Center(
+                  child: Column(
+                    children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // Outer Neon Glow Ring
+                          Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const SweepGradient(
+                                colors: [
+                                  Color(0xFF00E5FF),
+                                  Color(0xFF7C4DFF),
+                                  Color(0xFFFF007A),
+                                  Color(0xFF00E5FF),
+                                ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF7C4DFF).withOpacity(0.5),
+                                  blurRadius: 16,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Inner Dark Container
+                          Container(
+                            width: 86,
+                            height: 86,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF070B14),
+                            ),
+                            child: Center(
+                              child: Text(
+                                (user?.fullName.isNotEmpty == true)
+                                    ? user!.fullName.substring(0, 1).toUpperCase()
+                                    : 'M',
+                                style: GoogleFonts.syne(
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.bold,
+                                  foreground: Paint()
+                                    ..shader = const LinearGradient(
+                                      colors: [Color(0xFF00E5FF), Color(0xFF7C4DFF)],
+                                    ).createShader(const Rect.fromLTWH(0, 0, 40, 40)),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Pencil Edit Badge at bottom right
+                          Positioned(
+                            bottom: 2,
+                            right: 2,
+                            child: Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00E5FF),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFF070B14), width: 2),
+                              ),
+                              child: const Icon(Icons.edit_rounded, color: Colors.black, size: 14),
+                            ),
+                          ),
+                        ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF00E5FF).withOpacity(0.4),
-                          blurRadius: 14,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        (user?.fullName.isNotEmpty == true)
-                            ? user!.fullName.substring(0, 1).toUpperCase()
-                            : 'M',
+                      const SizedBox(height: 12),
+                      // User Name
+                      Text(
+                        (user?.fullName.isNotEmpty == true) ? user!.fullName : 'MSIXA User',
                         style: GoogleFonts.syne(
-                          fontSize: 28,
+                          fontSize: 20,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.fullName ?? 'Msixa Listener',
-                          style: GoogleFonts.syne(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 3),
+                      // Subtitle
+                      Text(
+                        'Music & Entertainment',
+                        style: GoogleFonts.outfit(
+                          fontSize: 13,
+                          color: Colors.white60,
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const [
-                                  Icon(Icons.verified_rounded, color: Colors.greenAccent, size: 12),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Verified Listener',
-                                    style: TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold),
-                                  ),
-                                ],
+                      ),
+                      const SizedBox(height: 8),
+                      // Purple Free Account Badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7C4DFF).withOpacity(0.25),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFF7C4DFF).withOpacity(0.6), width: 1),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.workspace_premium_rounded, color: Color(0xFF00E5FF), size: 14),
+                            SizedBox(width: 4),
+                            Text(
+                              'Free Account',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // 2. Account Details Section
-            Text(
-              lang.t('account_info'),
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFF00E5FF),
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF131A2A),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.06)),
-              ),
-              child: Column(
-                children: [
-                  _buildDetailTile(
-                    icon: Icons.person_outline_rounded,
-                    title: lang.t('full_name'),
-                    value: user?.fullName ?? 'N/A',
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  _buildDetailTile(
-                    icon: Icons.phone_android_rounded,
-                    title: lang.t('user_id_label'),
-                    value: user?.phoneNumber ?? 'N/A',
-                    isHighlight: true,
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  _buildDetailTile(
-                    icon: Icons.alternate_email_rounded,
-                    title: lang.t('email_mandatory'),
-                    value: user?.email ?? 'N/A',
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  _buildDetailTile(
-                    icon: Icons.check_circle_outline_rounded,
-                    title: lang.t('account_status'),
-                    value: lang.t('status_active'),
-                    valueColor: Colors.greenAccent,
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  _buildDetailTile(
-                    icon: Icons.calendar_today_rounded,
-                    title: lang.t('member_since'),
-                    value: joinDateFormatted,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // 3. App Preferences & Utilities
-            Text(
-              lang.t('preferences_heading'),
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFF00E5FF),
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // VIP Sound FX & Equalizer Card
-            Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF1E1B4B), Color(0xFF10172A)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.4), width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF6366F1).withOpacity(0.18),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
+                const SizedBox(height: 24),
+
+                // 2. Menu Item: My Account
+                _buildMenuItem(
+                  icon: Icons.person_outline_rounded,
+                  iconColor: const Color(0xFF00E5FF),
+                  title: 'My Account',
+                  subtitle: 'Manage your profile and preferences',
+                  onTap: () => _showAccountInfoDialog(context, user),
+                ),
+                const SizedBox(height: 10),
+
+                // 3. Highlighted VIP Menu Item: Sound FX & Equalizer (Screen 3 Highlight)
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF1E1B4B), Color(0xFF0F172A)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.6), width: 1.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00E5FF).withOpacity(0.15),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const EqualizerScreen()),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF6366F1), Color(0xFF06B6D4)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF6366F1).withOpacity(0.4),
-                                blurRadius: 10,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const EqualizerScreen()),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF7C4DFF), Color(0xFF00E5FF)],
+                                ),
                               ),
-                            ],
-                          ),
-                          child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 22),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                              child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 22),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    lang.t('sound_fx_profile_tile'),
-                                    style: GoogleFonts.outfit(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF6366F1).withOpacity(0.3),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(color: const Color(0xFF6366F1), width: 0.8),
-                                    ),
-                                    child: const Text(
-                                      'PRO',
-                                      style: TextStyle(
-                                        color: Color(0xFF00E5FF),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Sound FX & Equalizer',
+                                        style: GoogleFonts.outfit(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF00E5FF).withOpacity(0.2),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'VIP',
+                                          style: TextStyle(
+                                            color: Color(0xFF00E5FF),
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  const Text(
+                                    'Bass boost, presets and audio effects',
+                                    style: TextStyle(color: Colors.white60, fontSize: 11),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                lang.t('sound_fx_profile_subtitle'),
-                                style: const TextStyle(
-                                  color: Color(0xFF94A3B8),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF00E5FF), size: 16),
+                          ],
                         ),
-                        Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.06),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF00E5FF), size: 14),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF131A2A),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.06)),
-              ),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.language_rounded, color: Color(0xFF00E5FF), size: 22),
-                    title: Text(lang.t('app_language'), style: const TextStyle(color: Colors.white, fontSize: 14)),
-                    trailing: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        backgroundColor: const Color(0xFF0B101D),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 16, color: Color(0xFF00E5FF)),
-                      label: Text(
-                        lang.displayLabel,
-                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      onPressed: () => lang.toggleLanguage(),
-                    ),
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  ListTile(
-                    leading: const Icon(Icons.folder_open_rounded, color: Color(0xFF00E5FF), size: 22),
-                    title: Text(
-                      lang.isHindi ? 'फ़ोन स्टोरेज स्कैन करें (Offline Audio)' : 'Scan Device Audio Storage',
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                    ),
-                    subtitle: Text(
-                      lang.isHindi ? 'फ़ोन के गानों को लाइब्रेरी में जोड़ें' : 'Scan local MP3s into library',
-                      style: const TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.grey, size: 16),
-                      onPressed: () {
-                        Provider.of<PlayerProvider>(context, listen: false).scanDeviceSongs();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              lang.isHindi ? 'फ़ोन स्टोरेज स्कैन हो रहा है...' : 'Scanning device storage...',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const Divider(height: 1, color: Colors.white10),
-                  ListTile(
-                    leading: const Icon(Icons.share_rounded, color: Color(0xFF00E5FF), size: 22),
-                    title: Text(lang.t('share_apk_title'), style: const TextStyle(color: Colors.white, fontSize: 14)),
-                    subtitle: Text(lang.t('share_apk_desc'), style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Color(0xFF00E5FF), size: 20),
-                      onPressed: () => AppShareService.shareAppApk(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
+                const SizedBox(height: 10),
 
-            // Check for Updates Button
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF00E5FF),
-                side: const BorderSide(color: Color(0xFF00E5FF)),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              icon: const Icon(Icons.system_update_rounded, size: 18),
-              label: Text(
-                lang.isHindi ? 'अपडेट जांचें (Check for Updates)' : 'Check for Updates',
-                style: GoogleFonts.syne(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () => UpdateService.checkForUpdate(context, autoPrompt: false),
-            ),
-            const SizedBox(height: 12),
+                // 4. Menu Item: My Favourites
+                _buildMenuItem(
+                  icon: Icons.favorite_outline_rounded,
+                  iconColor: const Color(0xFFFF007A),
+                  title: 'My Favourites',
+                  subtitle: 'Liked music, videos and shows',
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Favourites synced with your local library!')),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
 
-            // Live Installed Version Badge
-            FutureBuilder<Map<String, dynamic>>(
-              future: UpdateService.getInstalledVersion(),
-              builder: (context, snapshot) {
-                final vName = snapshot.data?['versionName'] ?? '1.0.60';
-                final vCode = snapshot.data?['versionCode'] ?? 60;
-                return Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF131B2C),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.3)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.verified_rounded, color: Color(0xFF00E5FF), size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${lang.isHindi ? "वर्तमान वर्ज़न" : "Running Version"}: v$vName (Build $vCode)',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
+                // 5. Menu Item: My Watchlist
+                _buildMenuItem(
+                  icon: Icons.bookmark_outline_rounded,
+                  iconColor: const Color(0xFFF59E0B),
+                  title: 'My Watchlist',
+                  subtitle: 'Saved movies, series and dramas',
+                  onTap: () {
+                    Navigator.pop(context); // Go back to Entertainment tab
+                  },
+                ),
+                const SizedBox(height: 10),
 
-            // 4. Sign Out Button
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.redAccent,
-                side: BorderSide(color: Colors.redAccent.withOpacity(0.5)),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: Text(
-                lang.t('logout_btn'),
-                style: GoogleFonts.syne(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () => _confirmSignOut(context, backend, lang),
-            ),
-            const SizedBox(height: 16),
+                // 6. Menu Item: Watch History
+                _buildMenuItem(
+                  icon: Icons.history_rounded,
+                  iconColor: const Color(0xFF3B82F6),
+                  title: 'Watch History',
+                  subtitle: 'Recently watched content',
+                  onTap: () {
+                    Navigator.pop(context);
+                  },
+                ),
+                const SizedBox(height: 10),
 
-            // App Version Footer
-            Center(
-              child: Text(
-                'Msixa Player • Dedicated Private Cloud Edition',
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-              ),
+                // 7. Menu Item: Downloads
+                _buildMenuItem(
+                  icon: Icons.download_rounded,
+                  iconColor: const Color(0xFF06B6D4),
+                  title: 'Downloads',
+                  subtitle: 'Offline videos and audio',
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Local device music scanner available in Library')),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+
+                // 8. Menu Item: App Settings
+                _buildMenuItem(
+                  icon: Icons.settings_outlined,
+                  iconColor: const Color(0xFF94A3B8),
+                  title: 'App Settings',
+                  subtitle: 'Playback, theme and data usage',
+                  onTap: () => _showSettingsSheet(context, lang),
+                ),
+                const SizedBox(height: 10),
+
+                // 9. Menu Item: Share MSIXA
+                _buildMenuItem(
+                  icon: Icons.share_outlined,
+                  iconColor: const Color(0xFF00E5FF),
+                  title: 'Share MSIXA',
+                  subtitle: 'Invite friends to use the app',
+                  onTap: () => AppShareService.shareAppApk(),
+                ),
+                const SizedBox(height: 10),
+
+                // 10. Menu Item: About MSIXA
+                _buildMenuItem(
+                  icon: Icons.info_outline_rounded,
+                  iconColor: const Color(0xFF00E5FF),
+                  title: 'About MSIXA',
+                  subtitle: 'App version, terms and support',
+                  onTap: () => _showAboutDialog(context),
+                ),
+                const SizedBox(height: 24),
+              ],
             ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }
 
-  Widget _buildDetailTile({
+  Widget _buildMenuItem({
     required IconData icon,
+    required Color iconColor,
     required String title,
-    required String value,
-    bool isHighlight = false,
-    Color? valueColor,
+    required String subtitle,
+    required VoidCallback onTap,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Icon(icon, color: const Color(0xFF00E5FF), size: 20),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF101726),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.06)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: iconColor.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: iconColor, size: 20),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: valueColor ?? (isHighlight ? const Color(0xFF00E5FF) : Colors.white),
-                    fontSize: 14,
-                    fontWeight: isHighlight ? FontWeight.bold : FontWeight.w500,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                    ],
                   ),
                 ),
+                const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 14),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  void _confirmSignOut(BuildContext context, CloudBackendService backend, LanguageService lang) {
+  void _showAccountInfoDialog(BuildContext context, dynamic user) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF131A2A),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          lang.t('logout_confirm_title'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          'Account Details',
+          style: GoogleFonts.syne(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        content: Text(
-          lang.t('logout_confirm_msg'),
-          style: const TextStyle(color: Colors.grey, fontSize: 13),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _dialogRow('Name', user?.fullName ?? 'MSIXA User'),
+            _dialogRow('User ID', user?.phoneNumber ?? 'Free Account'),
+            _dialogRow('Email', user?.email ?? 'msixa.user@gmail.com'),
+            _dialogRow('Status', 'Active / VIP Ready'),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(lang.t('cancel'), style: const TextStyle(color: Colors.grey)),
+            child: const Text('Close', style: TextStyle(color: Color(0xFF00E5FF))),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
+        ],
+      ),
+    );
+  }
+
+  Widget _dialogRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text('$label:', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  void _showSettingsSheet(BuildContext context, LanguageService lang) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF101726),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'App Settings',
+              style: GoogleFonts.syne(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            onPressed: () async {
-              Navigator.pop(ctx); // Close dialog
-              Navigator.pop(context); // Close ProfileScreen
-              await backend.signOut();
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.language_rounded, color: Color(0xFF00E5FF)),
+              title: const Text('Language (भाषा)', style: TextStyle(color: Colors.white)),
+              trailing: TextButton(
+                onPressed: () {
+                  lang.toggleLanguage();
+                  Navigator.pop(ctx);
+                },
+                child: Text(
+                  lang.displayLabel,
+                  style: const TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.system_update_rounded, color: Color(0xFF00E5FF)),
+              title: const Text('Check for Updates', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                UpdateService.checkForUpdate(context, autoPrompt: false);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF131A2A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(colors: [Color(0xFF00E5FF), Color(0xFF7C4DFF)]),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Text('About MSIXA', style: GoogleFonts.syne(color: Colors.white, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text('MSIXA Player - Music, Movies & Entertainment', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+            SizedBox(height: 6),
+            Text('Version: 1.0.155 (Release)', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12)),
+            SizedBox(height: 6),
+            Text('All entertainment streams, movies, and shows are licensed or free public domain broadcasts.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              UpdateService.checkForUpdate(context, autoPrompt: false);
             },
-            child: Text(
-              lang.isHindi ? 'हाँ, लॉग आउट करें' : 'Yes, Sign Out',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
+            child: const Text('Check Update', style: TextStyle(color: Color(0xFF00E5FF))),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(color: Colors.white70)),
           ),
         ],
       ),
     );
   }
 }
-

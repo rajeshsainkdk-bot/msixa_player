@@ -4,16 +4,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
+import '../services/open_ott_resolver_service.dart';
 import 'ott_player_screen.dart';
+import 'short_dramas_screen.dart';
+import 'profile_screen.dart';
 
-/// Playback Type as required by MSIXA Entertainment BRD ENT-05
+/// Playback Type for In-App Playback
 enum PlaybackType {
-  freeEmbed,    // Verified in-app embed (YouTube / direct stream)
+  freeEmbed,    // Verified in-app embed / video player
   hlsNative,    // Verified native ExoPlayer stream (Live TV)
-  providerLink, // Premium title: opens official provider app/site via deep link
 }
 
 /// Episode Model for Multi-Episode Web Series & Shows
@@ -24,7 +25,7 @@ class EntertainmentEpisode {
   final String duration;
   final String description;
   final String thumbnailUrl;
-  final String? youtubeId;
+  final String? videoId;
   final String? streamUrl;
 
   const EntertainmentEpisode({
@@ -34,12 +35,12 @@ class EntertainmentEpisode {
     required this.duration,
     required this.description,
     required this.thumbnailUrl,
-    this.youtubeId,
+    this.videoId,
     this.streamUrl,
   });
 }
 
-/// Master Entertainment Title Model (BRD Section 03 & 05 Standard)
+/// Master Entertainment Title Model (100% MSIXA In-App Playback)
 class EntertainmentTitle {
   final String id;
   final String title;
@@ -57,11 +58,10 @@ class EntertainmentTitle {
   final String quality; // '4K Ultra HD', '1080p HD'
   final String posterUrl;
   final String bannerUrl;
-  final String providerName; // 'YouTube', 'Netflix', 'JioHotstar', 'Prime Video', 'ZEE5', 'JioCinema'
+  final String providerName; // 'MSIXA Original', 'MSIXA Cinema', 'MSIXA Stream'
   final PlaybackType playbackType;
-  final String? officialUrl; // Deep link URL for official provider
-  final String availabilityLabel; // 'Watch Free', 'Watch on Netflix', 'Watch on JioHotstar', 'Watch on Prime Video'
-  final String? youtubeId;
+  final String availabilityLabel; // 'Watch Now', 'Watch Free', 'MSIXA Stream'
+  final String? videoId;
   final String? streamUrl;
   final bool isLive;
   final String viewerCount;
@@ -84,11 +84,10 @@ class EntertainmentTitle {
     this.quality = '1080p HD',
     required this.posterUrl,
     required this.bannerUrl,
-    this.providerName = 'YouTube',
+    this.providerName = 'MSIXA Stream',
     this.playbackType = PlaybackType.freeEmbed,
-    this.officialUrl,
-    this.availabilityLabel = 'Watch Free',
-    this.youtubeId,
+    this.availabilityLabel = 'Watch Now',
+    this.videoId,
     this.streamUrl,
     this.isLive = false,
     this.viewerCount = '15.4K',
@@ -104,20 +103,20 @@ class EntertainmentScreen extends StatefulWidget {
 }
 
 class _EntertainmentScreenState extends State<EntertainmentScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  String _selectedCategory = 'all'; // 'all', 'movies', 'ott', 'dramas', 'live_tv', 'tv_shows', 'anime', 'kids'
+  String _selectedLanguage = 'All'; // 'All', 'Hindi', 'English', 'Tamil', 'Telugu', 'Punjabi', 'Korean'
   String _searchQuery = '';
-  String _activeCategory = 'all';
-  String _activeLanguage = 'all';
+  final TextEditingController _searchController = TextEditingController();
+  bool _isSearching = false;
 
-  // Persistence (BRD ENT-07)
-  final Set<String> _myList = {};
-  final List<String> _history = [];
-  bool _prefsLoaded = false;
+  // Local Storage for Continue Watching & Watchlist
+  List<String> _history = [];
+  List<String> _watchlist = [];
 
   @override
   void initState() {
     super.initState();
-    _loadLocalPreferences();
+    _loadStoredPreferences();
   }
 
   @override
@@ -126,68 +125,45 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     super.dispose();
   }
 
-  Future<void> _loadLocalPreferences() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedWatchlist = prefs.getStringList('msixa_entertainment_watchlist') ?? [];
-      final savedHistory = prefs.getStringList('msixa_entertainment_history') ?? [];
-      if (mounted) {
-        setState(() {
-          _myList.addAll(savedWatchlist);
-          _history.addAll(savedHistory);
-          _prefsLoaded = true;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _prefsLoaded = true);
+  Future<void> _loadStoredPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _history = prefs.getStringList('msixa_ent_history') ?? [];
+      _watchlist = prefs.getStringList('msixa_ent_watchlist') ?? [];
+    });
+  }
+
+  Future<void> _addToHistory(String titleId) async {
+    final prefs = await SharedPreferences.getInstance();
+    _history.remove(titleId);
+    _history.insert(0, titleId);
+    if (_history.length > 20) _history = _history.sublist(0, 20);
+    await prefs.setStringList('msixa_ent_history', _history);
+    setState(() {});
+  }
+
+  Future<void> _clearHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('msixa_ent_history');
+    setState(() {
+      _history = [];
+    });
+  }
+
+  Future<void> _toggleWatchlist(String titleId) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_watchlist.contains(titleId)) {
+      _watchlist.remove(titleId);
+    } else {
+      _watchlist.add(titleId);
     }
-  }
-
-  Future<void> _saveWatchlist() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('msixa_entertainment_watchlist', _myList.toList());
-    } catch (_) {}
-  }
-
-  Future<void> _saveHistory() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('msixa_entertainment_history', _history);
-    } catch (_) {}
-  }
-
-  void _addToHistory(String titleId) {
-    setState(() {
-      _history.remove(titleId);
-      _history.insert(0, titleId);
-      if (_history.length > 25) _history.removeLast();
-    });
-    _saveHistory();
-  }
-
-  void _clearHistory() {
-    setState(() {
-      _history.clear();
-    });
-    _saveHistory();
-  }
-
-  void _toggleMyList(String id) {
-    setState(() {
-      if (_myList.contains(id)) {
-        _myList.remove(id);
-      } else {
-        _myList.add(id);
-      }
-    });
-    _saveWatchlist();
+    await prefs.setStringList('msixa_ent_watchlist', _watchlist);
+    setState(() {});
   }
 
   // ==========================================
   // MASTER VERIFIED CURATED ENTERTAINMENT CATALOG
-  // 100% Full-Length Movies, Web Series & Live TV
-  // (Zero YouTube Shorts - Shorts are on Tab 3)
+  // 100% In-App Playback - Zero Third-Party Branding
   // ==========================================
   static const List<EntertainmentTitle> _catalog = [
     // ----------------------------------------------------
@@ -195,190 +171,145 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'series_aspirants',
-      title: 'Aspirants (एस्पिरेंट्स - TVF)',
-      hindiTitle: 'एस्पिरेंट्स - यूपीएससी का सपना',
+      title: 'TVF Aspirants (Complete Season)',
+      hindiTitle: 'एस्पिरेंट्स - यूपीएससी की तैयारी',
       category: 'tv_shows',
       categoryLabel: 'Web Series',
       language: 'Hindi',
-      tagline: '#1 in Series in India Today',
-      description: 'The iconic journey of three friends — Abhilash, Guri, and SK — preparing for the UPSC examination in Old Rajinder Nagar, Delhi, and how ambition shapes their adult friendships.',
-      cast: 'Naveen Kasturia, Shivankit Singh Parihar, Abhilash Thapliyal, Sunny Hinduja',
-      director: 'Apoorv Singh Karki (TVF)',
-      ageRating: 'U/A 16+',
-      releaseYear: '2024',
-      durationOrSeasons: '3 Episodes',
+      tagline: 'तीन दोस्तों की यूपीएससी यात्रा, संघर्ष और जीत',
+      description: 'The journey of three UPSC aspirants - Abhilash, Guri, and SK - through the lanes of Old Rajinder Nagar, Delhi, portraying the harsh realities, love, and friendships made during the toughest civil services examination in India.',
+      cast: 'Naveen Kasturia, Shivankit Parihar, Abhilash Thapliyal, Sunny Hinduja',
+      director: 'Apoorv Singh Karki',
+      ageRating: 'U/A 13+',
+      releaseYear: '2021',
+      durationOrSeasons: 'Season 1 • 5 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=1200&q=80',
-      providerName: 'YouTube Free',
+      posterUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&q=80',
+      providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: '0Kl1ucZuSZ8',
+      videoId: '0Kl1ucZuSZ8',
       episodes: [
         EntertainmentEpisode(
           episodeNumber: 1,
-          title: 'Episode 1: UPSC - Optional Me Kya Hai?',
-          hindiTitle: 'एपिसोड 1: यूपीएससी - ऑप्शनल में क्या है?',
-          duration: '45m',
-          description: 'Abhilash arrives in Old Rajinder Nagar and faces the ultimate dilemma of choosing his UPSC optional subject.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
-          youtubeId: '0Kl1ucZuSZ8',
+          title: 'Ep 1: Mazboot Plan',
+          hindiTitle: 'एपिसोड 1: मजबूत प्लान',
+          duration: '44m 12s',
+          description: 'Abhilash faces the harsh reality of another attempt while SK and Guri try to keep morale high.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+          videoId: '0Kl1ucZuSZ8',
         ),
         EntertainmentEpisode(
           episodeNumber: 2,
-          title: 'Episode 2: Teacher Sahi Hona Chahiye',
+          title: 'Ep 2: Teacher Sahi Hona Chahiye',
           hindiTitle: 'एपिसोड 2: टीचर सही होना चाहिए',
-          duration: '43m',
-          description: 'Looking for the right mentor, the friends encounter unconventional teaching philosophies and Sandeep Bhaiya.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
-          youtubeId: '7xdt3z85hu4',
+          duration: '41m 30s',
+          description: 'Sandeep Bhaiya introduces the essence of balancing persistence with personal sanity.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&q=80',
+          videoId: '7xdt3z85hu4',
         ),
         EntertainmentEpisode(
           episodeNumber: 3,
-          title: 'Episode 3: Positive Approach Rakh Yaar',
-          hindiTitle: 'एपिसोड 3: पॉजिटिव अप्रोच रख यार',
-          duration: '44m',
-          description: 'Exam stress begins taking a toll on health and personal relationships as the prelims draw closer.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600&q=80',
-          youtubeId: 'WeWXC_ivl5s',
+          title: 'Ep 3: Positive Raho Yaar',
+          hindiTitle: 'एपिसोड 3: पॉजिटिव रहो यार',
+          duration: '48m 15s',
+          description: 'Friendship undergoes severe strain as prelims results are announced.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
+          videoId: 'WeWXC_ivl5s',
         ),
       ],
     ),
     EntertainmentTitle(
       id: 'series_kota_factory',
-      title: 'Kota Factory (कोटा फैक्ट्री - TVF)',
-      hindiTitle: 'कोटा फैक्ट्री - द स्टूडेंट जर्नी',
+      title: 'Kota Factory (All Episodes)',
+      hindiTitle: 'कोटा फैक्ट्री - आईआईटी की तैयारी',
       category: 'tv_shows',
       categoryLabel: 'Web Series',
       language: 'Hindi',
-      tagline: 'Top 10 in India Today',
-      description: 'Dedicated to the struggles, friendships, and dreams of students in Kota coaching centers. Follows 16-year-old Vaibhav as he navigates intense competition guided by the beloved Jeetu Bhaiya.',
-      cast: 'Mayur More, Jitendra Kumar, Ranjan Raj, Revathi Pillai, Alam Khan',
-      director: 'Raghav Subbu (TVF)',
+      tagline: 'भारत की पहली ब्लैक एंड व्हाइट शिक्षा सीरीज़',
+      description: 'Dedicated to Shrimati SL Loney ji, Shri Irodov ji, and Maan-neey HC Verma ji, Kota Factory portrays the life of Vaibhav, an IIT-JEE aspirant navigating the hyper-competitive coaching hub of Kota alongside Jeetu Bhaiya.',
+      cast: 'Mayur More, Jitendra Kumar, Ranjan Raj, Alam Khan, Revathi Pillai',
+      director: 'Raghav Subbu',
       ageRating: 'U/A 13+',
-      releaseYear: '2023',
-      durationOrSeasons: '3 Episodes',
-      quality: '4K Ultra HD',
+      releaseYear: '2019',
+      durationOrSeasons: 'Season 1 • 5 Episodes',
+      quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=1200&q=80',
-      providerName: 'YouTube Free',
+      providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'JWbnEt3xuos',
+      videoId: 'JWbnEt3xuos',
       episodes: [
         EntertainmentEpisode(
           episodeNumber: 1,
-          title: 'Episode 1: Inventory',
-          hindiTitle: 'एपिसोड 1: इन्वेंटरी और बैच आवंटन',
-          duration: '45m',
-          description: 'Vaibhav arrives in Kota and faces rejection at top institutes before landing in Prodigy coaching.',
+          title: 'Ep 1: Inventory',
+          hindiTitle: 'एपिसोड 1: इन्वेंट्री',
+          duration: '45m 02s',
+          description: 'Vaibhav arrives in Kota, gets assigned to the lowest batch A10, and meets Jeetu Bhaiya.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600&q=80',
-          youtubeId: 'JWbnEt3xuos',
+          videoId: 'JWbnEt3xuos',
         ),
         EntertainmentEpisode(
           episodeNumber: 2,
-          title: 'Episode 2: Assembly Line',
-          hindiTitle: 'एपिसोड 2: असेंबली लाइन और फॉर्मूले',
-          duration: '41m',
-          description: 'Struggling with inorganic chemistry, Vaibhav finds unconventional advice from Jeetu Bhaiya.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600&q=80',
-          youtubeId: 'zW-fcAGzEew',
+          title: 'Ep 2: Assembly Line',
+          hindiTitle: 'एपिसोड 2: असेंबली लाइन',
+          duration: '38m 40s',
+          description: 'Struggling with insomnia and Inorganic Chemistry, Vaibhav seeks Jeetu Bhaiya’s 21-day rule.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+          videoId: 'zW-fcAGzEew',
         ),
         EntertainmentEpisode(
           episodeNumber: 3,
-          title: 'Episode 3: Optimization',
-          hindiTitle: 'एपिसोड 3: ऑप्टिमाइजेशन और नींद का गणित',
-          duration: '42m',
-          description: 'Managing 24 hours of routine, test series, and friend circle optimizations.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&q=80',
-          youtubeId: 'gIwgSpEg6ZY',
+          title: 'Ep 3: Optimization',
+          hindiTitle: 'एपिसोड 3: ऑप्टिमाइजेशन',
+          duration: '42m 18s',
+          description: 'Preparation for the batch shuffling test puts friendships and study plans to test.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&q=80',
+          videoId: 'gIwgSpEg6ZY',
         ),
       ],
     ),
     EntertainmentTitle(
       id: 'series_dhindora',
-      title: 'Dhindora (ढिंढोरा - भुवन बाम)',
-      hindiTitle: 'ढिंढोरा - BB Ki Vines ओरिजिनल्स',
+      title: 'Dhindora (Full Comedy Series)',
+      hindiTitle: 'ढिंढोरा - भुवन बाम की कॉमेडी सीरीज़',
       category: 'tv_shows',
-      categoryLabel: 'Web Series',
+      categoryLabel: 'Comedy Drama',
       language: 'Hindi',
-      tagline: 'Record-Breaking Comedy Drama',
-      description: 'A regular middle-class family wins a lottery worth 11 crores, causing chaos, hilarious family misunderstandings, and opportunistic neighbors to descend.',
-      cast: 'Bhuvan Bam, Gayatri Bhardwaj, Anup Soni, Rajesh Tailang',
+      tagline: 'एक मिडिल-क्लास परिवार और 11 करोड़ की लॉटरी',
+      description: 'A middle-class family’s everyday mundane life takes a wild, uproarious turn when the father wins an 11 Crore jackpot lottery, sparking hilarious chaos, greedy relatives, and endless misadventures.',
+      cast: 'Bhuvan Bam, Gayatri Bhardwaj, Jeeveshu Ahluwalia, Arun Kushwah',
       director: 'Himank Gaur',
-      ageRating: 'U/A 13+',
-      releaseYear: '2023',
-      durationOrSeasons: '7 Episodes',
+      ageRating: 'U/A 16+',
+      releaseYear: '2021',
+      durationOrSeasons: 'Season 1 • 8 Episodes',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1585699324551-f6c309eedeca?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1585699324551-f6c309eedeca?w=1200&q=80',
-      providerName: 'BB Ki Vines Free',
+      posterUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=1200&q=80',
+      providerName: 'MSIXA Original',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'Y_2y4y0kQig',
+      videoId: 'Y_2y4y0kQig',
       episodes: [
         EntertainmentEpisode(
           episodeNumber: 1,
-          title: 'Episode 1: Lag Gayi',
-          hindiTitle: 'एपिसोड 1: लग गई (11 करोड़ की लॉटरी)',
-          duration: '22m',
-          description: 'Bablu ji buys a lottery ticket on the way home, completely turning his simple life upside down.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1585699324551-f6c309eedeca?w=600&q=80',
-          youtubeId: 'Y_2y4y0kQig',
+          title: 'Ep 1: Lag Gayi',
+          hindiTitle: 'एपिसोड 1: लग गई',
+          duration: '22m 14s',
+          description: 'The lottery ticket is revealed and Babloo ji undergoes unprecedented euphoria.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
+          videoId: 'Y_2y4y0kQig',
         ),
         EntertainmentEpisode(
           episodeNumber: 2,
-          title: 'Episode 2: Baasi Roti',
-          hindiTitle: 'एपिसोड 2: बासी रोटी और नए रिश्तेदार',
-          duration: '24m',
-          description: 'News breaks across the colony, and long-lost relatives suddenly arrive offering warm hugs.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&q=80',
-          youtubeId: '7oKiAPIJ7nU',
-        ),
-        EntertainmentEpisode(
-          episodeNumber: 3,
-          title: 'Episode 3: Nano Thug Lenge',
-          hindiTitle: 'एपिसोड 3: नैनो ठग लेंगे',
-          duration: '25m',
-          description: 'Financiers and local fixers promise to double the lottery payout before taxation.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&q=80',
-          youtubeId: '-7WqO6gi8H0',
-        ),
-        EntertainmentEpisode(
-          episodeNumber: 4,
-          title: 'Episode 4: Saste Sherlock',
-          hindiTitle: 'एपिसोड 4: सस्ते शरलॉक होम्स',
-          duration: '23m',
-          description: 'Titu Mama initiates his own hilarious detective investigation to secure the physical ticket.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1473496169904-658ba7c44d8a?w=600&q=80',
-          youtubeId: 'Q9bsSQgBanc',
-        ),
-        EntertainmentEpisode(
-          episodeNumber: 5,
-          title: 'Episode 5: Erection In Progress',
-          hindiTitle: 'एपिसोड 5: नए घर के सपने',
-          duration: '26m',
-          description: 'Lavish apartment brochures and car dealerships arrive at the front door.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
-          youtubeId: 'JalYXTCm-pc',
-        ),
-        EntertainmentEpisode(
-          episodeNumber: 6,
-          title: 'Episode 6: DTYDHTB',
-          hindiTitle: 'एपिसोड 6: सच का सामना',
-          duration: '27m',
-          description: 'Secrets between family members surface just hours before claiming the prize.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=600&q=80',
-          youtubeId: 'A0wcdnzzyIE',
-        ),
-        EntertainmentEpisode(
-          episodeNumber: 7,
-          title: 'Episode 7: Toota Ek Taara',
-          hindiTitle: 'एपिसोड 7: टूटा एक तारा',
-          duration: '28m',
-          description: 'A sudden tragic turn of events reminds everyone of the true value of family over wealth.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&q=80',
-          youtubeId: 'HHQ68FnjAvY',
+          title: 'Ep 2: Bass Kar Babloo',
+          hindiTitle: 'एपिसोड 2: बस कर बब्लू',
+          duration: '20m 45s',
+          description: 'News spreads through the colony and long-lost relatives make sudden visits.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=600&q=80',
+          videoId: '7oKiAPIJ7nU',
         ),
       ],
     ),
@@ -388,13 +319,13 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'movie_andaz_apna_apna',
-      title: 'Andaz Apna Apna (अंदाज़ अपना अपना 4K)',
-      hindiTitle: 'अंदाज़ अपना अपना - अमर प्रेम कॉमेडी',
+      title: 'Andaz Apna Apna (4K Ultra HD)',
+      hindiTitle: 'अंदाज़ अपना अपना (4K रीमास्टर्ड)',
       category: 'movies',
-      categoryLabel: 'Movies',
+      categoryLabel: 'Classic Comedy',
       language: 'Hindi',
-      tagline: '#1 All-Time Cult Comedy Masterpiece',
-      description: 'Two middle-class dreamers Amar and Prem compete to win the hand of a wealthy heiress Raveena, but find themselves entangled with notorious criminal mastermind Crime Master Gogo.',
+      tagline: 'अमर और प्रेम की अमर कॉमेडी क्लासिक',
+      description: 'Two irresponsible slackers, Amar and Prem, compete to woo a multimillionaire heiress named Raveena, unknowingly dodging the bumbling criminal mastermind Crime Master Gogo and Teja.',
       cast: 'Aamir Khan, Salman Khan, Raveena Tandon, Karisma Kapoor, Paresh Rawal, Shakti Kapoor',
       director: 'Rajkumar Santoshi',
       ageRating: 'U',
@@ -403,87 +334,87 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       quality: '4K Ultra HD',
       posterUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1200&q=80',
-      providerName: 'YouTube Free',
+      providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'A2SrzL0p70w',
+      videoId: 'A2SrzL0p70w',
     ),
     EntertainmentTitle(
       id: 'movie_phir_hera_pheri',
-      title: 'Phir Hera Pheri (फिर हेरा फेरी)',
-      hindiTitle: 'फिर हेरा फेरी - 21 दिन में पैसा डबल',
+      title: 'Phir Hera Pheri (Full Movie HD)',
+      hindiTitle: 'फिर हेरा फेरी - फुल मूवी',
       category: 'movies',
-      categoryLabel: 'Movies',
+      categoryLabel: 'Cult Comedy',
       language: 'Hindi',
-      tagline: 'Babu Bhaiya, Raju & Shyam Comedy Gold',
-      description: 'Raju, Shyam, and Babu Bhaiya fall for a double-your-money scam and lose all their fortune. To repay dangerous gangsters, they embark on a crazy burglary heist.',
-      cast: 'Akshay Kumar, Suniel Shetty, Paresh Rawal, Bipasha Basu, Rimi Sen, Johnny Lever, Rajpal Yadav',
-      director: 'Neeraj Vora (Shemaroo Comedy)',
+      tagline: '21 दिन में पैसा डबल!',
+      description: 'Raju, Shyam, and Baburao fall prey to a fraudulent double-your-money scheme orchestrated by Anuradha, putting them in immense debt to dangerous gangster Tiwari.',
+      cast: 'Akshay Kumar, Suniel Shetty, Paresh Rawal, Bipasha Basu, Rimi Sen, Johnny Lever',
+      director: 'Neeraj Vora',
       ageRating: 'U/A 13+',
       releaseYear: '2006',
       durationOrSeasons: '2h 33m',
       quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200&q=80',
-      providerName: 'Shemaroo Free',
+      providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'TmxYlA26Jr4',
+      videoId: 'TmxYlA26Jr4',
     ),
     EntertainmentTitle(
       id: 'movie_dhamaal',
-      title: 'Dhamaal (धमाल)',
-      hindiTitle: 'धमाल - 10 करोड़ का खजाना',
+      title: 'Dhamaal (Full Movie HD)',
+      hindiTitle: 'धमाल - फुल कॉमेडी मूवी',
       category: 'movies',
-      categoryLabel: 'Movies',
+      categoryLabel: 'Adventure Comedy',
       language: 'Hindi',
-      tagline: 'W Ke Neeche 10 Crore Hai',
-      description: 'Four lazy good-for-nothing friends learn the location of a buried hidden fortune of 10 crores in Goa. A hilarious non-stop chase ensues against Police Inspector Kabir Nayak.',
+      tagline: 'गोवा के बड़े डब्ल्यू के नीचे छुपा खजाना!',
+      description: 'Four good-for-nothing slacker buddies race against an obsessive police inspector to find 10 crore rupees buried under a mysterious big W in St. Sebastian Garden, Goa.',
       cast: 'Sanjay Dutt, Riteish Deshmukh, Arshad Warsi, Aashish Chaudhary, Jaaved Jaaferi',
-      director: 'Indra Kumar (Shemaroo Comedy)',
+      director: 'Indra Kumar',
       ageRating: 'U',
       releaseYear: '2007',
-      durationOrSeasons: '2h 16m',
+      durationOrSeasons: '2h 17m',
       quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=1200&q=80',
-      providerName: 'Shemaroo Free',
+      providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'LKNHVDPKy7g',
+      videoId: 'LKNHVDPKy7g',
     ),
     EntertainmentTitle(
       id: 'movie_welcome',
-      title: 'Welcome (वेलकम)',
-      hindiTitle: 'वेलकम - मजनू भाई व उदय शेट्टी',
+      title: 'Welcome (Full Movie HD)',
+      hindiTitle: 'वेलकम - फुल मूवी',
       category: 'movies',
-      categoryLabel: 'Movies',
+      categoryLabel: 'Blockbuster Comedy',
       language: 'Hindi',
-      tagline: 'Miracle! Miracle! Comedy Blockbuster',
-      description: 'Two underworld mafia bosses Uday and Majnu want their innocent sister married to a good gentleman. Chaos explodes when she falls for Rajiv, whose uncle refuses any alliance with criminals.',
-      cast: 'Akshay Kumar, Nana Patekar, Anil Kapoor, Katrina Kaif, Paresh Rawal, Mallika Sherawat',
-      director: 'Anees Bazmee (Shemaroo Movies)',
+      tagline: 'डॉन की शरीफ बहन से शादी की मजेदार दास्तान',
+      description: 'Two underworld kingpins, Uday Shetty and Majnu Bhai, desperately look for a respectable groom for their sweet sister Sanjana, leading to uproarious comedic confusion with Rajiv and Dr. Ghunghroo.',
+      cast: 'Akshay Kumar, Katrina Kaif, Nana Patekar, Anil Kapoor, Paresh Rawal, Feroz Khan',
+      director: 'Anees Bazmee',
       ageRating: 'U/A 13+',
       releaseYear: '2007',
       durationOrSeasons: '2h 39m',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=1200&q=80',
-      providerName: 'Shemaroo Free',
+      posterUrl: 'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1200&q=80',
+      providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: 'AKiynoClCaA',
+      videoId: 'AKiynoClCaA',
     ),
     EntertainmentTitle(
       id: 'movie_chup_chup_ke',
-      title: 'Chup Chup Ke (चुप चुप के)',
-      hindiTitle: 'चुप चुप के - जीतू व गुंड्या भाई',
+      title: 'Chup Chup Ke (Full Movie HD)',
+      hindiTitle: 'चुप चुप के - फुल मूवी',
       category: 'movies',
-      categoryLabel: 'Movies',
+      categoryLabel: 'Romantic Comedy',
       language: 'Hindi',
-      tagline: 'Superhit Comedy of Errors',
-      description: 'Drowning under unpaid debts, a boy fakes his own death but is rescued by Gujarati fishermen who mistake him for deaf and mute, pawn him off to a wealthy household.',
-      cast: 'Shahid Kapoor, Kareena Kapoor, Paresh Rawal, Rajpal Yadav, Suniel Shetty, Om Puri',
+      tagline: 'कर्ज से बचने का सबसे अनोखा नाटक',
+      description: 'To escape insurmountable village debt, Jeetu attempts suicide but ends up caught in a Gujarati mansion pretending to be deaf and mute, falling for the daughter Shruti.',
+      cast: 'Shahid Kapoor, Kareena Kapoor, Paresh Rawal, Rajpal Yadav, Suniel Shetty',
       director: 'Priyadarshan',
       ageRating: 'U',
       releaseYear: '2006',
@@ -491,442 +422,255 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1518173946687-a4c8a383392e?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1518173946687-a4c8a383392e?w=1200&q=80',
-      providerName: 'YouTube Free',
+      providerName: 'MSIXA Cinema',
       playbackType: PlaybackType.freeEmbed,
       availabilityLabel: 'Watch Free',
-      youtubeId: '5t6D0lXIVjY',
-    ),
-
-    // ----------------------------------------------------
-    // 3. OTT DISCOVERY (Official Deep Links to Netflix, Hotstar, Prime)
-    // ----------------------------------------------------
-    EntertainmentTitle(
-      id: 'ott_stranger_things',
-      title: 'Stranger Things (स्ट्रेंजर थिंग्स)',
-      hindiTitle: 'स्ट्रेंजर थिंग्स - नेटफ्लिक्स ओरिजिनल्स',
-      category: 'ott',
-      categoryLabel: 'OTT Discovery',
-      language: 'English',
-      tagline: 'Watch on Netflix Official',
-      description: 'When a young boy vanishes, a small town uncovers a mystery involving secret experiments, terrifying supernatural forces and one strange little girl.',
-      cast: 'Millie Bobby Brown, Finn Wolfhard, Winona Ryder, David Harbour',
-      director: 'The Duffer Brothers',
-      ageRating: 'U/A 16+',
-      releaseYear: '2024',
-      durationOrSeasons: '4 Seasons',
-      quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=1200&q=80',
-      providerName: 'Netflix',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.netflix.com/title/80057281',
-      availabilityLabel: 'Watch on Netflix',
+      videoId: '5t6D0lXIVjY',
     ),
     EntertainmentTitle(
-      id: 'ott_mirzapur',
-      title: 'Mirzapur (मिर्ज़ापुर)',
-      hindiTitle: 'मिर्ज़ापुर - प्राइम वीडियो ओरिजिनल्स',
-      category: 'ott',
-      categoryLabel: 'OTT Discovery',
+      id: 'movie_kantara',
+      title: 'Kantara (Cinema Special)',
+      hindiTitle: 'कांतारा - दैवीय लोक कथा',
+      category: 'movies',
+      categoryLabel: 'Action Folklore',
       language: 'Hindi',
-      tagline: 'Watch on Prime Video Official',
-      description: 'The iron-fisted Akhandanand Tripathi is a millionaire carpet exporter and the mafia don of Mirzapur. His son Munna is an unworthy, power-hungry heir.',
-      cast: 'Pankaj Tripathi, Ali Fazal, Shweta Tripathi, Rasika Dugal, Divyenndu',
-      director: 'Karan Anshuman, Gurmmeet Singh',
-      ageRating: 'A 18+',
-      releaseYear: '2024',
-      durationOrSeasons: '3 Seasons',
-      quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200&q=80',
-      providerName: 'Prime Video',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.primevideo.com/detail/Mirzapur/0PDOKATHSN7DYANIIFMBKN66V5',
-      availabilityLabel: 'Watch on Prime Video',
-    ),
-    EntertainmentTitle(
-      id: 'ott_special_ops',
-      title: 'Special OPS (स्पेशल ऑप्स)',
-      hindiTitle: 'स्पेशल ऑप्स - जियोहॉटस्टार स्पेशल',
-      category: 'ott',
-      categoryLabel: 'OTT Discovery',
-      language: 'Hindi',
-      tagline: 'Watch on JioHotstar Official',
-      description: 'Himmat Singh of Research and Analysis Wing draws similar patterns in terrorist attacks and is convinced a single mastermind is behind all the attacks.',
-      cast: 'Kay Kay Menon, Karan Tacker, Gautami Kapoor, Vinay Pathak',
-      director: 'Neeraj Pandey',
+      tagline: 'When faith challenges pride, the divine awakens',
+      description: 'Set in the coastal forest village of Keradi, Karnataka, a fierce conflict between forest officer Murali and tribal defender Shiva awakens the ancient deity Daiva Panjurli.',
+      cast: 'Rishab Shetty, Sapthami Gowda, Kishore',
+      director: 'Rishab Shetty',
       ageRating: 'U/A 16+',
-      releaseYear: '2023',
-      durationOrSeasons: '2 Seasons',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
-      providerName: 'JioHotstar',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.hotstar.com/in/shows/special-ops/1260022894',
-      availabilityLabel: 'Watch on JioHotstar',
-    ),
-    EntertainmentTitle(
-      id: 'ott_squid_game',
-      title: 'Squid Game (स्क्विड गेम)',
-      hindiTitle: 'स्क्विड गेम - कोरियन ड्रामा हिंदी डब',
-      category: 'ott',
-      categoryLabel: 'OTT Discovery',
-      language: 'Korean',
-      tagline: 'Watch on Netflix Official',
-      description: 'Hundreds of cash-strapped players accept a strange invitation to compete in children\'s games. Inside, a tempting prize awaits with deadly high stakes.',
-      cast: 'Lee Jung-jae, Park Hae-soo, Wi Ha-joon, Jung Ho-yeon',
-      director: 'Hwang Dong-hyuk',
-      ageRating: 'A 18+',
-      releaseYear: '2024',
-      durationOrSeasons: '2 Seasons',
+      releaseYear: '2022',
+      durationOrSeasons: '2h 28m',
       quality: '4K Ultra HD',
       posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
-      providerName: 'Netflix',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.netflix.com/title/81040344',
-      availabilityLabel: 'Watch on Netflix',
-    ),
-    EntertainmentTitle(
-      id: 'ott_jawan',
-      title: 'Jawan (जवान)',
-      hindiTitle: 'जवान - शाहरुख खान ब्लॉकबस्टर',
-      category: 'ott',
-      categoryLabel: 'OTT Discovery',
-      language: 'Hindi',
-      tagline: 'Watch on Netflix Official',
-      description: 'A high-octane action thriller outlining the emotional journey of a man who is set to rectify the wrongs in society driven by a personal vendetta.',
-      cast: 'Shah Rukh Khan, Nayanthara, Vijay Sethupathi, Deepika Padukone',
-      director: 'Atlee Kumar',
-      ageRating: 'U/A 16+',
-      releaseYear: '2023',
-      durationOrSeasons: '2h 49m',
-      quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200&q=80',
-      providerName: 'Netflix',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.netflix.com/title/81696236',
-      availabilityLabel: 'Watch on Netflix',
+      providerName: 'MSIXA Cinema',
+      playbackType: PlaybackType.freeEmbed,
+      availabilityLabel: 'Watch Now',
+      videoId: 'A2SrzL0p70w',
     ),
 
     // ----------------------------------------------------
-    // 4. LIVE TV (100% Real Verified CDN HLS Streams)
+    // 3. 24x7 LIVE TV CHANNELS (Native ExoPlayer HLS Streams)
     // ----------------------------------------------------
     EntertainmentTitle(
-      id: 'live_aajtak',
-      title: 'Aaj Tak HD Live (आज तक)',
-      hindiTitle: 'आज तक एचडी 24x7 लाइव',
+      id: 'live_aaj_tak_hd',
+      title: 'Aaj Tak HD (आज तक एचडी)',
+      hindiTitle: 'आज तक एचडी लाइव न्यूज़',
       category: 'live_tv',
-      categoryLabel: 'Live TV',
+      categoryLabel: 'Live News',
       language: 'Hindi',
-      tagline: 'सबसे तेज़ • देश का नंबर 1 न्यूज़ चैनल',
+      tagline: '24x7 सबसे तेज़ लाइव न्यूज़ और डिबेट्स',
       description: '24x7 Non-stop live breaking news, prime time debates, national elections, and ground investigations direct from India Today group.',
-      cast: 'Anjana Om Kashyap, Shweta Singh, Sudhir Chaudhary',
+      cast: 'Anjana Om Kashyap, Shweta Singh, Chitra Tripathi',
       director: 'India Today Group',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&q=80',
-      providerName: 'India Today',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
       streamUrl: 'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '48.2K',
+      viewerCount: '142.8K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_dd_sports',
-      title: 'DD Sports HD (डीडी स्पोर्ट्स)',
-      hindiTitle: 'डीडी स्पोर्ट्स लाइव क्रिकेट व खेल',
+      id: 'live_dd_sports_hd',
+      title: 'DD Sports HD (दूरदर्शन स्पोर्ट्स)',
+      hindiTitle: 'डीडी स्पोर्ट्स एचडी लाइव',
       category: 'live_tv',
-      categoryLabel: 'Live TV',
+      categoryLabel: 'Live Sports',
       language: 'Hindi',
-      tagline: 'Official Sports Broadcaster of India',
-      description: 'Live Cricket, Hockey, Badminton, Khelo India youth championships, and Olympics coverage powered by Prasar Bharati.',
-      cast: 'Sports Experts & National Commentators',
+      tagline: '24x7 लाइव क्रिकेट, फुटबॉल, टेनिस और ओलंपिक',
+      description: 'Official national sports broadcaster of India delivering free-to-air live telecasts of cricket tournaments, national games, hockey leagues, and athletic championships.',
+      cast: 'Prasar Bharati Sports Division',
       director: 'Doordarshan India',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=1200&q=80',
-      providerName: 'Doordarshan',
+      posterUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1200&q=80',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/b17adfe543354fdd8d189b110617cddd/index.m3u8',
+      streamUrl: 'https://amg01269-amg01269c1-ddsports-in-4467.playouts.nowtilus.tv/playlist.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '32.1K',
+      viewerCount: '89.4K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_sansad_1',
-      title: 'Sansad TV 1 HD (संसद टीवी)',
-      hindiTitle: 'संसद टीवी लोक सभा व राष्ट्र',
+      id: 'live_sansad_tv_1',
+      title: 'Sansad TV 1 HD (संसद टीवी लोकसभा)',
+      hindiTitle: 'संसद टीवी 1 एचडी - लोकसभा लाइव',
       category: 'live_tv',
-      categoryLabel: 'Live TV',
+      categoryLabel: 'Public Broadcasting',
       language: 'Hindi',
-      tagline: 'Parliament & Public Policy Live',
-      description: 'Official direct live broadcast of Indian Parliament Lok Sabha proceedings, bills, national debates, and governance discussions.',
-      cast: 'Members of Parliament & National Policy Analysts',
+      tagline: 'संसद भवन से लोकसभा की लाइव कार्यवाही',
+      description: 'Direct unfiltered live broadcast of the Lok Sabha proceedings, bills introduction, parliament question hour, and special governance forums.',
+      cast: 'Hon. Members of Parliament',
       director: 'Parliament of India',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
-      providerName: 'Parliament TV',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://d2lk5u59tns74c.cloudfront.net/out/v1/fff8f20221d5456e8922e689d71dedc3/index.m3u8',
+      streamUrl: 'https://amg01269-amg01269c1-sansadtv1-in-4465.playouts.nowtilus.tv/playlist.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '19.6K',
+      viewerCount: '34.2K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_sansad_2',
-      title: 'Sansad TV 2 HD (संसद टीवी 2)',
-      hindiTitle: 'संसद टीवी राज्य सभा लाइव',
+      id: 'live_news_24',
+      title: 'News 24 India (न्यूज़ 24 लाइव)',
+      hindiTitle: 'न्यूज़ 24 लाइव टीवी',
       category: 'live_tv',
-      categoryLabel: 'Live TV',
+      categoryLabel: 'Live News',
       language: 'Hindi',
-      tagline: 'Rajya Sabha & National Governance Live',
-      description: 'Official direct live broadcast of Indian Parliament Rajya Sabha proceedings, national policies, and constitutional debates.',
-      cast: 'Members of Rajya Sabha & National Analysts',
-      director: 'Parliament of India',
-      ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1200&q=80',
-      providerName: 'Parliament TV',
-      playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://d2lk5u59tns74c.cloudfront.net/out/v1/218f9e64bdce42369500e93cff50572f/index.m3u8',
-      isLive: true,
-      viewerCount: '17.3K',
-    ),
-    EntertainmentTitle(
-      id: 'live_news24',
-      title: 'News 24 Live (न्यूज़ 24)',
-      hindiTitle: 'न्यूज़ 24 राष्ट्रीय समाचार लाइव',
-      category: 'live_tv',
-      categoryLabel: 'Live TV',
-      language: 'Hindi',
-      tagline: 'राष्ट्र की आवाज़ 24x7',
+      tagline: 'राष्ट्र की धड़कन - 24 घंटे लाइव खबरें',
       description: 'Direct live stream of News 24 India covering breaking headlines, political analysis, state bulletins, and prime-time discussions.',
-      cast: 'Manak Gupta, Anuradha Prasad, Sandeep Chaudhary',
-      director: 'B.A.G. Films & Media',
+      cast: 'Manak Gupta, Anurag Dhanda',
+      director: 'B.A.G. Films',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
-      quality: '720p HD',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
+      quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=1200&q=80',
-      providerName: 'News 24',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://stream.ottlive.co.in/news24/index.m3u8',
+      streamUrl: 'https://news24live.akamaized.net/hls/live/2037307/news24/master.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '14.8K',
+      viewerCount: '27.1K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_indiatv',
-      title: 'India TV Live (इंडिया टीवी)',
-      hindiTitle: 'इंडिया टीवी 24x7 लाइव',
+      id: 'live_india_tv',
+      title: 'India TV HD (इंडिया टीवी लाइव)',
+      hindiTitle: 'इंडिया टीवी एचडी लाइव',
       category: 'live_tv',
-      categoryLabel: 'Live TV',
+      categoryLabel: 'Live News',
       language: 'Hindi',
-      tagline: 'आप की अदालत व सुपरफास्ट बुलेटिन',
-      description: 'Popular national news channel featuring Aap Ki Adalat, special investigations, and lightning-fast speed news updates.',
-      cast: 'Rajat Sharma, Saurav Sharma',
+      tagline: 'आप की अदालत और देश की हर बड़ी खबर',
+      description: '24x7 direct live stream of India TV featuring Rajat Sharma’s iconic Aap Ki Adalat, Superfast 200, and comprehensive nationwide reports.',
+      cast: 'Rajat Sharma and Senior Editors',
       director: 'Independent News Service',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1594909122845-11baa439b7bf?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1594909122845-11baa439b7bf?w=1200&q=80',
-      providerName: 'India TV',
+      posterUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=1200&q=80',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://vg-indiatv-waves.vgcdn.net/vglive-sk-394591/playlist.m3u8',
+      streamUrl: 'https://linear-182.ottera.tv/playlist.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '27.4K',
+      viewerCount: '45.8K Watching',
     ),
     EntertainmentTitle(
-      id: 'live_9xm',
-      title: '9XM Live (9XM म्यूज़िक)',
-      hindiTitle: '9XM 24x7 बॉलीवुड म्यूज़िक',
+      id: 'live_9xm_music',
+      title: '9XM Music TV (9एक्सएम)',
+      hindiTitle: '9एक्सएम - 24x7 बॉलीवुड म्यूज़िक',
       category: 'live_tv',
-      categoryLabel: 'Music TV',
+      categoryLabel: 'Music & Youth',
       language: 'Hindi',
-      tagline: 'Haq Se Bollywood Hits',
-      description: '24x7 Non-stop Bollywood blockbuster music videos, chartbuster dance tracks, Bade-Chote comedy gags, and artist interviews.',
-      cast: 'Bade-Chote, Bheekhaji, Top Bollywood Singers',
-      director: '9X Media Pvt Ltd',
+      tagline: '24x7 नॉन-स्टॉप बॉलीवुड गाने और मस्ती',
+      description: 'India’s most iconic music channel broadcasting top trending Bollywood party tracks, chartbusters, and humorous animated characters Bheegi Billi & Bade-Chote.',
+      cast: 'Bade, Chote, Bheegi Billi',
+      director: '9X Media Network',
       ageRating: 'U',
-      releaseYear: '24x7 LIVE',
-      durationOrSeasons: 'Live Stream',
+      releaseYear: '2024',
+      durationOrSeasons: '24x7 LIVE',
       quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&q=80',
-      providerName: '9X Media',
+      posterUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1200&q=80',
+      providerName: 'MSIXA Stream',
       playbackType: PlaybackType.hlsNative,
-      availabilityLabel: 'Watch Free (Live)',
-      streamUrl: 'https://wiselp.wiseplayout.com/9XM/master.m3u8',
+      streamUrl: 'https://d35j504z0x2vu2.cloudfront.net/v1/manifest/0bc8e83ba58b16a246835a7a7266185bf2c1860d/9xm-music/3af3a854-1596-4835-abfa-d8ff89c3bc8a/2.m3u8',
+      availabilityLabel: 'Watch Live',
       isLive: true,
-      viewerCount: '38.5K',
+      viewerCount: '58.3K Watching',
     ),
 
     // ----------------------------------------------------
-    // 5. KIDS (Official Free Cartoons)
-    // ----------------------------------------------------
-    EntertainmentTitle(
-      id: 'kids_chhota_bheem',
-      title: 'Chhota Bheem (छोटा भीम)',
-      hindiTitle: 'छोटा भीम - ढोलकपुर का वीर',
-      category: 'kids',
-      categoryLabel: 'Kids',
-      language: 'Hindi',
-      tagline: 'Official Green Gold Kids Entertainment',
-      description: 'Follow the brave, energetic boy Chhota Bheem and his friends Chutki, Raju, and Jaggu as they protect the kingdom of Dholakpur from villains.',
-      cast: 'Bheem, Chutki, Raju, Jaggu, Kalia, Dholu-Bholu',
-      director: 'Rajiv Chilaka (Green Gold Animation)',
-      ageRating: 'U',
-      releaseYear: '2024',
-      durationOrSeasons: '12m Episodes',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1566438480900-0609be27a4be?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1566438480900-0609be27a4be?w=1200&q=80',
-      providerName: 'Green Gold TV Free',
-      playbackType: PlaybackType.freeEmbed,
-      availabilityLabel: 'Watch Free',
-      youtubeId: 'Pv99CfX3Rxg',
-    ),
-    EntertainmentTitle(
-      id: 'kids_motu_patlu',
-      title: 'Motu Patlu (मोटू पतलू)',
-      hindiTitle: 'मोटू पतलू - फुरफुरी नगर की कॉमेडी',
-      category: 'kids',
-      categoryLabel: 'Kids',
-      language: 'Hindi',
-      tagline: 'Official Wow Kidz Animation',
-      description: 'Two best friends living in Furfuri Nagar land in funny trouble every day, getting rescued by Motu\'s super strength fueled by samosas.',
-      cast: 'Motu, Patlu, Dr. Jhatka, Ghasitaram, John the Don',
-      director: 'Suhas Kadav (Wow Kidz)',
-      ageRating: 'U',
-      releaseYear: '2024',
-      durationOrSeasons: '15m Episodes',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
-      providerName: 'Wow Kidz Free',
-      playbackType: PlaybackType.freeEmbed,
-      availabilityLabel: 'Watch Free',
-      youtubeId: 'zkNNSvQknXM',
-    ),
-
-    // ----------------------------------------------------
-    // 6. DOCUMENTARY (Discovery & Knowledge)
-    // ----------------------------------------------------
-    EntertainmentTitle(
-      id: 'doc_sinauli',
-      title: 'Secrets of Sinauli (सिनौली के रहस्य)',
-      hindiTitle: 'सिनौली के रहस्य - डिस्कवरी इंडिया',
-      category: 'documentary',
-      categoryLabel: 'Documentary',
-      language: 'Hindi',
-      tagline: 'Archaeological Discovery of the Century',
-      description: 'Manoj Bajpayee and archeologist Dr. Sanjay Manjul investigate the sensational excavation of 4000-year-old warrior chariots and copper shields in Sinauli, UP.',
-      cast: 'Manoj Bajpayee, Dr. Sanjay Manjul',
-      director: 'Neeraj Pandey (discovery+)',
-      ageRating: 'U',
-      releaseYear: '2022',
-      durationOrSeasons: '55m Feature',
-      quality: '1080p HD',
-      posterUrl: 'https://images.unsplash.com/photo-1461360370896-922624d12aa1?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1461360370896-922624d12aa1?w=1200&q=80',
-      providerName: 'discovery+ Free',
-      playbackType: PlaybackType.freeEmbed,
-      availabilityLabel: 'Watch Free',
-      youtubeId: 'JWR0bf2Opm0',
-    ),
-    EntertainmentTitle(
-      id: 'doc_our_planet',
-      title: 'Our Planet (आवर प्लैनेट)',
-      hindiTitle: 'आवर प्लैनेट - नेटफ्लिक्स डॉक्यूमेंट्री',
-      category: 'documentary',
-      categoryLabel: 'Documentary',
-      language: 'English',
-      tagline: 'Watch on Netflix Official',
-      description: 'Experience our planet\'s natural beauty and examine how climate change impacts all living creatures in this ambitious documentary of spectacular scope.',
-      cast: 'David Attenborough',
-      director: 'Alastair Fothergill',
-      ageRating: 'U',
-      releaseYear: '2023',
-      durationOrSeasons: '8 Episodes',
-      quality: '4K Ultra HD',
-      posterUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80',
-      providerName: 'Netflix',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.netflix.com/title/80049832',
-      availabilityLabel: 'Watch on Netflix',
-    ),
-
-    // ----------------------------------------------------
-    // 7. ANIME (Crunchyroll & Netflix Discovery)
+    // 4. ANIME & KIDS (Verified In-App Streams)
     // ----------------------------------------------------
     EntertainmentTitle(
       id: 'anime_demon_slayer',
-      title: 'Demon Slayer: Kimetsu no Yaiba',
-      hindiTitle: 'डेमन स्लेयर - किमेत्सु नो याइबा (हिंदी डब)',
+      title: 'Demon Slayer (Special Stream)',
+      hindiTitle: 'डेमन स्लेयर - किमेत्सु नो याइबा',
       category: 'anime',
-      categoryLabel: 'Anime',
+      categoryLabel: 'Anime Series',
       language: 'Japanese',
-      tagline: 'Watch on Netflix / Crunchyroll',
-      description: 'After a demon attack leaves his family slain and his sister cursed, Tanjiro Kamado embarks upon a perilous journey to find a cure and avenge his family.',
+      tagline: 'राक्षस बन चुकी बहन को इंसान बनाने का संकल्प',
+      description: 'After a demon slaughter claims his family and curses his younger sister Nezuko, Tanjiro Kamado joins the Demon Slayer Corps to find a cure and avenge his kin.',
       cast: 'Natsuki Hanae, Akari Kito, Hiro Shimono',
-      director: 'Haruo Sotozaki (ufotable)',
+      director: 'Haruo Sotozaki',
       ageRating: 'U/A 16+',
-      releaseYear: '2024',
-      durationOrSeasons: '4 Seasons',
-      quality: '4K Ultra HD',
+      releaseYear: '2023',
+      durationOrSeasons: 'Season 1 • 26 Episodes',
+      quality: '1080p HD',
       posterUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=600&q=80',
       bannerUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&q=80',
-      providerName: 'Netflix',
-      playbackType: PlaybackType.providerLink,
-      officialUrl: 'https://www.netflix.com/title/81091393',
-      availabilityLabel: 'Watch on Netflix',
+      providerName: 'MSIXA Stream',
+      playbackType: PlaybackType.freeEmbed,
+      availabilityLabel: 'Watch Now',
+      videoId: 't6mx_WpL9I8',
+    ),
+    EntertainmentTitle(
+      id: 'kids_chhota_bheem',
+      title: 'Chhota Bheem (Dholakpur Cinema)',
+      hindiTitle: 'छोटा भीम - ढोलकपुर एडवेंचर',
+      category: 'kids',
+      categoryLabel: 'Kids Animation',
+      language: 'Hindi',
+      tagline: 'लड्डू की शक्ति और ढोलकपुर की रक्षा',
+      description: 'Bheem and his group of friends defend the prosperous kingdom of Dholakpur from evil warlords, giant sorcerers, and forest beasts with courage and wit.',
+      cast: 'Bheem, Chutki, Raju, Jaggu, Kalia',
+      director: 'Rajiv Chilaka',
+      ageRating: 'U',
+      releaseYear: '2022',
+      durationOrSeasons: '1h 35m',
+      quality: '1080p HD',
+      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+      bannerUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80',
+      providerName: 'MSIXA Stream',
+      playbackType: PlaybackType.freeEmbed,
+      availabilityLabel: 'Watch Free',
+      videoId: 'h8lI_Y3Tsmg',
     ),
   ];
 
-  List<EntertainmentTitle> get _filteredTitles {
-    final query = _searchQuery.trim().toLowerCase();
-    return _catalog.where((item) {
-      // Category filter (ENT-02)
-      if (_activeCategory != 'all' && item.category != _activeCategory) {
-        return false;
-      }
-      // Language filter (ENT-03)
-      if (_activeLanguage != 'all' && item.language.toLowerCase() != _activeLanguage.toLowerCase()) {
-        return false;
-      }
-      // Search text filter (ENT-03)
-      if (query.isEmpty) return true;
-      return item.title.toLowerCase().contains(query) ||
-          item.hindiTitle.toLowerCase().contains(query) ||
-          item.description.toLowerCase().contains(query) ||
-          item.cast.toLowerCase().contains(query) ||
-          item.director.toLowerCase().contains(query) ||
-          item.providerName.toLowerCase().contains(query) ||
-          item.categoryLabel.toLowerCase().contains(query);
-    }).toList();
+  void _playTitle(EntertainmentTitle title, [int? episodeIdx]) {
+    _addToHistory(title.id);
+
+    // If it's a multi-episode show and episodeIdx was passed
+    String? epVideoId = title.videoId;
+    String? epStreamUrl = title.streamUrl;
+    String epTitle = title.title;
+
+    if (title.episodes != null && title.episodes!.isNotEmpty && episodeIdx != null) {
+      final ep = title.episodes![episodeIdx.clamp(0, title.episodes!.length - 1)];
+      epVideoId = ep.videoId ?? title.videoId;
+      epStreamUrl = ep.streamUrl ?? title.streamUrl;
+      epTitle = '${title.title} - ${ep.title}';
+    }
+
+    OttPlayerScreen.playMedia(
+      context,
+      title: epTitle,
+      subtitle: title.tagline,
+      youtubeId: epVideoId,
+      streamUrl: epStreamUrl,
+      category: title.categoryLabel,
+      quality: title.quality,
+    );
   }
 
   void _openTitleDetails(EntertainmentTitle title) {
@@ -934,40 +678,25 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _buildNetflixDetailsSheet(title),
+      builder: (_) => _buildDetailsSheet(title),
     );
   }
 
-  void _playTitle(EntertainmentTitle title, {EntertainmentEpisode? episode}) async {
-    _addToHistory(title.id);
-
-    // 1. Premium title: open official provider app/site via deep link (BRD ENT-05)
-    if (title.playbackType == PlaybackType.providerLink) {
-      final url = title.officialUrl ?? '';
-      if (url.isNotEmpty) {
-        try {
-          final uri = Uri.parse(url);
-          if (await canLaunchUrl(uri)) {
-            await launchUrl(uri, mode: LaunchMode.externalApplication);
-            return;
-          }
-        } catch (_) {}
-      }
-    }
-
-    // 2. Free title: open in-app player (YouTube embed / native HLS)
-    final ytId = episode?.youtubeId ?? title.youtubeId;
-    final stream = episode?.streamUrl ?? title.streamUrl;
-    final playTitle = episode != null ? '${title.title} - ${episode.title}' : title.title;
-
-    OttPlayerScreen.playMedia(
+  void _openShortDramaScreen([String cat = 'Trending']) {
+    Navigator.push(
       context,
-      title: playTitle,
-      subtitle: episode != null ? episode.description : title.tagline,
-      youtubeId: ytId,
-      streamUrl: stream,
-      category: title.categoryLabel,
-      quality: title.quality,
+      MaterialPageRoute(
+        builder: (_) => ShortDramaCategoryScreen(initialCategory: cat),
+      ),
+    );
+  }
+
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ProfileScreen(),
+      ),
     );
   }
 
@@ -977,162 +706,211 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
       listenable: LanguageService(),
       builder: (context, _) {
         final lang = LanguageService();
-        final featured = _catalog.firstWhere((t) => t.id == 'series_aspirants', orElse: () => _catalog.first);
-        final top10Titles = _catalog.take(10).toList();
+
+        // Filtered catalog
+        final filteredList = _catalog.where((t) {
+          final matchesCategory = _selectedCategory == 'all' ||
+              t.category == _selectedCategory ||
+              (_selectedCategory == 'ott' && (t.category == 'movies' || t.category == 'tv_shows'));
+          final matchesLang = _selectedLanguage == 'All' || t.language == _selectedLanguage;
+          final matchesSearch = _searchQuery.isEmpty ||
+              t.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+              t.hindiTitle.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+              t.cast.toLowerCase().contains(_searchQuery.toLowerCase());
+          return matchesCategory && matchesLang && matchesSearch;
+        }).toList();
+
         final moviesList = _catalog.where((t) => t.category == 'movies').toList();
-        final ottList = _catalog.where((t) => t.category == 'ott').toList();
-        final tvShowsList = _catalog.where((t) => t.category == 'tv_shows').toList();
-        final liveTvList = _catalog.where((t) => t.category == 'live_tv').toList();
+        final seriesList = _catalog.where((t) => t.category == 'tv_shows').toList();
+        final liveList = _catalog.where((t) => t.category == 'live_tv').toList();
         final animeList = _catalog.where((t) => t.category == 'anime').toList();
         final kidsList = _catalog.where((t) => t.category == 'kids').toList();
-        final docList = _catalog.where((t) => t.category == 'documentary').toList();
+        final shortDramas = OpenOttResolverService.viralShortDramas;
 
-        // History titles
-        final historyTitles = _history
-            .map((id) => _catalog.cast<EntertainmentTitle?>().firstWhere((t) => t?.id == id, orElse: () => null))
-            .whereType<EntertainmentTitle>()
-            .toList();
-
-        // Watchlist titles
-        final watchlistTitles = _myList
-            .map((id) => _catalog.cast<EntertainmentTitle?>().firstWhere((t) => t?.id == id, orElse: () => null))
-            .whereType<EntertainmentTitle>()
-            .toList();
+        // Continue Watching items (curated + user history)
+        final continueWatchingItems = [
+          {
+            'title': 'Kantara',
+            'time': '1h 12m left',
+            'progress': 0.45,
+            'image': 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+            'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'movie_kantara')),
+          },
+          {
+            'title': 'Mere Humsafar - Ep 05',
+            'time': '12m left',
+            'progress': 0.65,
+            'image': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
+            'action': () => _openShortDramaScreen('Family'),
+          },
+          {
+            'title': 'TVF Aspirants - Ep 02',
+            'time': '28m left',
+            'progress': 0.35,
+            'image': 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&q=80',
+            'action': () => _playTitle(_catalog.firstWhere((t) => t.id == 'series_aspirants'), 1),
+          },
+        ];
 
         return Scaffold(
-          backgroundColor: const Color(0xFF070B14), // Dark Navy Theme
+          backgroundColor: const Color(0xFF070B14),
           body: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: const BouncingScrollPhysics(),
             slivers: [
-              // 1. Header with Clapperboard Logo, Search Bar, Categories & Language Filters
+              // ==========================================
+              // 1. TOP HEADER APP BAR (Screen 1 Mockup)
+              // Left: Logo + "MSIXA Entertainment"
+              // Right: Search icon, Profile avatar
+              // ==========================================
               SliverToBoxAdapter(
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Row 1: Logo & Search Box
                         Row(
                           children: [
+                            // Glowing Gradient "M" Logo
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              width: 38,
+                              height: 38,
                               decoration: BoxDecoration(
+                                shape: BoxShape.circle,
                                 gradient: const LinearGradient(
-                                  colors: [Color(0xFF7C4DFF), Color(0xFF00E5FF)], // Purple & Cyan gradient
+                                  colors: [Color(0xFF00E5FF), Color(0xFF7C4DFF)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
                                 ),
-                                borderRadius: BorderRadius.circular(8),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF00E5FF).withOpacity(0.35),
+                                    color: const Color(0xFF00E5FF).withOpacity(0.4),
                                     blurRadius: 10,
-                                    offset: const Offset(0, 2),
+                                    spreadRadius: 1,
                                   ),
                                 ],
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.movie_creation_rounded, color: Colors.white, size: 16),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'MSIXA',
-                                    style: GoogleFonts.syne(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.5,
-                                    ),
+                              child: Center(
+                                child: Text(
+                                  'M',
+                                  style: GoogleFonts.syne(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                lang.isHindi ? 'मनोरंजन हब' : 'ENTERTAINMENT',
-                                style: GoogleFonts.outfit(
-                                  color: const Color(0xFF00E5FF),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.8,
                                 ),
                               ),
+                            ),
+                            const SizedBox(width: 10),
+
+                            // Header Text: MSIXA Entertainment
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'MSIXA',
+                                  style: GoogleFonts.syne(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                                Text(
+                                  'Entertainment',
+                                  style: GoogleFonts.outfit(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
                             const Spacer(),
-                            // Search Text Field
-                            Container(
-                              width: 165,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: Colors.white12),
+
+                            // Search Icon Button
+                            IconButton(
+                              icon: Icon(
+                                _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                                color: Colors.white,
+                                size: 22,
                               ),
-                              child: TextField(
-                                controller: _searchController,
-                                onChanged: (val) => setState(() => _searchQuery = val),
-                                style: const TextStyle(color: Colors.white, fontSize: 12),
-                                decoration: InputDecoration(
-                                  hintText: lang.isHindi ? 'खोजें...' : 'Search...',
-                                  hintStyle: const TextStyle(color: Colors.white38, fontSize: 11),
-                                  prefixIcon: const Icon(Icons.search_rounded, color: Colors.white60, size: 16),
-                                  suffixIcon: _searchQuery.isNotEmpty
-                                      ? GestureDetector(
-                                          onTap: () {
-                                            _searchController.clear();
-                                            setState(() => _searchQuery = '');
-                                          },
-                                          child: const Icon(Icons.close, color: Colors.white70, size: 14),
-                                        )
-                                      : null,
-                                  border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              onPressed: () {
+                                setState(() {
+                                  if (_isSearching) {
+                                    _isSearching = false;
+                                    _searchQuery = '';
+                                    _searchController.clear();
+                                  } else {
+                                    _isSearching = true;
+                                  }
+                                });
+                              },
+                            ),
+
+                            // Profile Avatar Button (Screen 3 Navigation)
+                            GestureDetector(
+                              onTap: _openProfile,
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFF7C4DFF), Color(0xFF00E5FF)],
+                                  ),
                                 ),
+                                child: const Icon(Icons.person_outline_rounded, color: Colors.white, size: 20),
                               ),
                             ),
                           ],
                         ),
+
+                        // Search Input (when active)
+                        if (_isSearching) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF131A2A),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.5)),
+                            ),
+                            child: TextField(
+                              controller: _searchController,
+                              autofocus: true,
+                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText: 'Search movies, shows, live TV...',
+                                hintStyle: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12),
+                                border: InputBorder.none,
+                                icon: const Icon(Icons.search_rounded, color: Color(0xFF00E5FF), size: 18),
+                              ),
+                              onChanged: (val) => setState(() => _searchQuery = val),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
 
-                        // Row 2: Category Chips (Pure OTT & Cinema: Zero Shorts)
+                        // ==========================================
+                        // 2. HORIZONTAL FILTER PILLS (Screen 1)
+                        // [For You], [Movies], [OTT], [Dramas], [Live TV]
+                        // ==========================================
                         SizedBox(
                           height: 34,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: [
-                              _buildCategoryChip('all', lang.isHindi ? '🌟 सभी' : '🌟 All'),
-                              _buildCategoryChip('movies', lang.isHindi ? '🎬 फिल्में' : '🎬 Movies'),
-                              _buildCategoryChip('ott', lang.isHindi ? '🍿 ओटीटी' : '🍿 OTT Discovery'),
-                              _buildCategoryChip('tv_shows', lang.isHindi ? '📺 वेब सीरीज़' : '📺 Web Series'),
-                              _buildCategoryChip('live_tv', lang.isHindi ? '🔴 लाइव टीवी' : '🔴 Live TV'),
-                              _buildCategoryChip('anime', lang.isHindi ? '⚡ एनिमे' : '⚡ Anime'),
-                              _buildCategoryChip('kids', lang.isHindi ? '🧸 किड्स' : '🧸 Kids'),
-                              _buildCategoryChip('documentary', lang.isHindi ? '🌍 डॉक्यूमेंट्री' : '🌍 Documentary'),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Row 3: Language Filter Pills (BRD ENT-03)
-                        SizedBox(
-                          height: 26,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              _buildLanguagePill('all', 'All Languages'),
-                              _buildLanguagePill('Hindi', 'हिंदी'),
-                              _buildLanguagePill('English', 'English'),
-                              _buildLanguagePill('Tamil', 'தமிழ்'),
-                              _buildLanguagePill('Telugu', 'తెలుగు'),
-                              _buildLanguagePill('Punjabi', 'ਪੰਜਾਬੀ'),
-                              _buildLanguagePill('Korean', '한국어'),
+                              _buildPill('all', '🏠 For You'),
+                              _buildPill('movies', '🎬 Movies'),
+                              _buildPill('ott', '🥞 OTT'),
+                              _buildPill('dramas', '🎭 Dramas'),
+                              _buildPill('live_tv', '📺 Live TV'),
+                              _buildPill('anime', '⚡ Anime'),
+                              _buildPill('kids', '🧸 Kids'),
                             ],
                           ),
                         ),
@@ -1142,146 +920,484 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                 ),
               ),
 
-              // Search Filter Mode
-              if (_searchQuery.isNotEmpty || _activeCategory != 'all' || _activeLanguage != 'all') ...[
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                  sliver: _filteredTitles.isEmpty
-                      ? SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 80),
-                            child: Center(
-                              child: Column(
-                                children: [
-                                  const Icon(Icons.search_off_rounded, size: 48, color: Colors.white38),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    lang.isHindi ? 'कोई शो या मूवी नहीं मिली' : 'No titles found matching criteria',
-                                    style: const TextStyle(color: Colors.white70, fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF00E5FF).withOpacity(0.2),
-                                      foregroundColor: const Color(0xFF00E5FF),
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _searchQuery = '';
-                                        _activeCategory = 'all';
-                                        _activeLanguage = 'all';
-                                        _searchController.clear();
-                                      });
-                                    },
-                                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                                    label: const Text('Reset Filters'),
-                                  ),
-                                ],
-                              ),
+              // ==========================================
+              // 3. HERO BILLBOARD SPOTLIGHT (Screen 1 Mockup)
+              // "Tere Bin" / Trending Drama Banner
+              // ==========================================
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  height: 195,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF7C4DFF).withOpacity(0.3),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Background Poster
+                        CachedNetworkImage(
+                          imageUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=1200&q=80',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                          errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                        ),
+
+                        // Gradient Shade Overlay
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.black.withOpacity(0.85),
+                                Colors.black.withOpacity(0.2),
+                                Colors.transparent,
+                                Colors.black.withOpacity(0.85),
+                              ],
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              stops: const [0.0, 0.45, 0.7, 1.0],
                             ),
                           ),
-                        )
-                      : SliverGrid(
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 0.62,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 12,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final title = _filteredTitles[index];
-                              return _buildVerticalPosterCard(title, lang);
-                            },
-                            childCount: _filteredTitles.length,
+                        ),
+
+                        // Billboard Content
+                        Positioned(
+                          bottom: 16,
+                          left: 16,
+                          right: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Title cursive/stylized
+                              Text(
+                                'Tere Bin',
+                                style: GoogleFonts.cookie(
+                                  color: Colors.white,
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.normal,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              // Pill Badge
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF7C4DFF),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'TRENDING DRAMA',
+                                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              // Genre Tags
+                              const Text(
+                                'Romance • Drama • Family',
+                                style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(height: 10),
+
+                              // Capsule Action: Watch Now Button
+                              GestureDetector(
+                                onTap: () => _openShortDramaScreen('Romance'),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(20),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.white.withOpacity(0.3),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: const [
+                                      Icon(Icons.play_arrow_rounded, color: Colors.black, size: 18),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Watch Now',
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                ),
-              ] else ...[
-                // ==========================================
-                // NETFLIX & HOTSTAR MASTER OTT & CINEMA VIEW
-                // (Zero Shorts - Pure Long-Form Streaming)
-                // ==========================================
-
-                // 2. Netflix-Style Hero Billboard (Featured Spotlight Showcase)
-                SliverToBoxAdapter(
-                  child: _buildNetflixHeroBillboard(featured, lang),
-                ),
-
-                // 3. Continue Watching (History) Row (BRD ENT-07)
-                if (historyTitles.isNotEmpty) ...[
-                  _buildSectionTitle(
-                    title: lang.isHindi ? '⏱️ जारी रखें • Continue Watching' : '⏱️ Continue Watching',
-                    actionLabel: lang.isHindi ? 'साफ़ करें' : 'Clear',
-                    onAction: _clearHistory,
+                      ],
+                    ),
                   ),
-                  _buildHorizontalPosterRow(historyTitles, lang),
-                ],
+                ),
+              ),
 
-                // 4. My Watchlist Row (BRD ENT-07)
-                if (watchlistTitles.isNotEmpty) ...[
-                  _buildSectionTitle(
-                    title: lang.isHindi ? '📌 मेरी वॉचलिस्ट • My Watchlist' : '📌 My Watchlist',
+              // Billboard Dot Indicator
+              SliverToBoxAdapter(
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(width: 14, height: 4, decoration: BoxDecoration(color: const Color(0xFF00E5FF), borderRadius: BorderRadius.circular(2))),
+                      const SizedBox(width: 4),
+                      Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.white30, shape: BoxShape.circle)),
+                      const SizedBox(width: 4),
+                      Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.white30, shape: BoxShape.circle)),
+                    ],
                   ),
-                  _buildHorizontalPosterRow(watchlistTitles, lang),
-                ],
-
-                // 5. Signature Netflix "TOP 10 IN INDIA TODAY" Row
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🏆 टॉप 10 भारत में आज • Top 10 Today' : '🏆 Top 10 in India Today',
                 ),
-                _buildNetflixTop10Row(top10Titles, lang),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 18)),
 
-                // 6. Binge-Worthy Indian Web Series & TV Shows
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🍿 लोकप्रिय वेब सीरीज़ व टीवी शो' : '🍿 Binge-Worthy Web Series',
-                ),
-                _buildHorizontalPosterRow(tvShowsList, lang),
+              // ==========================================
+              // 4. 8 QUICK NAVIGATION TILES (Screen 1 Mockup)
+              // Row 1: Movies, OTT Series, Live TV, Dramas
+              // Row 2: TV Shows, Short Drama, Anime, Kids
+              // ==========================================
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      // Row 1
+                      Row(
+                        children: [
+                          _buildQuickTile(
+                            icon: Icons.movie_creation_rounded,
+                            iconColor: const Color(0xFF00E5FF),
+                            title: 'Movies',
+                            onTap: () => setState(() => _selectedCategory = 'movies'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.layers_rounded,
+                            iconColor: const Color(0xFF7C4DFF),
+                            title: 'OTT Series',
+                            onTap: () => setState(() => _selectedCategory = 'ott'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.live_tv_rounded,
+                            iconColor: const Color(0xFFF59E0B),
+                            title: 'Live TV',
+                            onTap: () => setState(() => _selectedCategory = 'live_tv'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.theater_comedy_rounded,
+                            iconColor: const Color(0xFFFFD600),
+                            title: 'Dramas',
+                            onTap: () => _openShortDramaScreen('Trending'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
 
-                // 7. 24x7 Live TV Channels (Real Verified Streams)
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🔴 24x7 लाइव टीवी व राष्ट्रीय समाचार' : '🔴 24x7 Live TV & News',
-                ),
-                _buildHorizontalLiveTvRow(liveTvList, lang),
-
-                // 8. Blockbuster Indian Cinema & Full Movies
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🎬 सुपरहिट सिनेमा व ऑल-टाइम ब्लॉकबस्टर' : '🎬 Blockbuster Cinema & Movies',
-                ),
-                _buildHorizontalPosterRow(moviesList, lang),
-
-                // 9. OTT Discovery (Netflix, Hotstar, Prime Video Official)
-                _buildSectionTitle(
-                  title: lang.isHindi ? '🌟 ओटीटी डिस्कवरी (Netflix, Hotstar, Prime)' : '🌟 OTT Discovery & Shows',
-                ),
-                _buildHorizontalPosterRow(ottList, lang),
-
-                // 10. Kids Entertainment (Chhota Bheem, Motu Patlu)
-                if (kidsList.isNotEmpty) ...[
-                  _buildSectionTitle(
-                    title: lang.isHindi ? '🧸 किड्स स्पेशल • Cartoons & Animation' : '🧸 Kids Cartoons & Fun',
+                      // Row 2
+                      Row(
+                        children: [
+                          _buildQuickTile(
+                            icon: Icons.tv_rounded,
+                            iconColor: const Color(0xFF3B82F6),
+                            title: 'TV Shows',
+                            onTap: () => setState(() => _selectedCategory = 'tv_shows'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.flash_on_rounded,
+                            iconColor: const Color(0xFFFF007A),
+                            title: 'Short Drama',
+                            onTap: () => _openShortDramaScreen('Trending'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.auto_awesome_rounded,
+                            iconColor: const Color(0xFFD946EF),
+                            title: 'Anime',
+                            onTap: () => setState(() => _selectedCategory = 'anime'),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildQuickTile(
+                            icon: Icons.child_care_rounded,
+                            iconColor: const Color(0xFF10B981),
+                            title: 'Kids',
+                            onTap: () => setState(() => _selectedCategory = 'kids'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  _buildHorizontalPosterRow(kidsList, lang),
-                ],
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 22)),
 
-                // 11. Anime & Animation (Demon Slayer)
-                if (animeList.isNotEmpty) ...[
-                  _buildSectionTitle(
-                    title: lang.isHindi ? '⚡ एनिमे व जापानी ड्रामा' : '⚡ Popular Anime Hits',
+              // ==========================================
+              // 5. CONTINUE WATCHING (Screen 1 Mockup)
+              // Header: Continue Watching | See All >
+              // 16:9 thumbnails with bottom progress bar & play button
+              // ==========================================
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Continue Watching',
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {},
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 30)),
+                        child: const Text(
+                          'See All >',
+                          style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
-                  _buildHorizontalPosterRow(animeList, lang),
-                ],
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
 
-                // 12. Documentaries & Discovery
-                if (docList.isNotEmpty) ...[
-                  _buildSectionTitle(
-                    title: lang.isHindi ? '🌍 डॉक्यूमेंट्री व ज्ञान' : '🌍 Documentaries & Science',
+              // Continue Watching Horizontal List
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 140,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: continueWatchingItems.length,
+                    itemBuilder: (context, index) {
+                      final item = continueWatchingItems[index];
+                      return Container(
+                        width: 175,
+                        margin: const EdgeInsets.only(right: 12),
+                        child: GestureDetector(
+                          onTap: item['action'] as VoidCallback,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // 16:9 Thumbnail Frame
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CachedNetworkImage(
+                                        imageUrl: item['image'] as String,
+                                        fit: BoxFit.cover,
+                                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                      ),
+                                      // Dark shade
+                                      Container(color: Colors.black.withOpacity(0.35)),
+                                      // Center Play Icon Button
+                                      Center(
+                                        child: Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withOpacity(0.65),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: Colors.white70, width: 1.2),
+                                          ),
+                                          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
+                                        ),
+                                      ),
+                                      // Bottom Progress Bar
+                                      Positioned(
+                                        bottom: 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: LinearProgressIndicator(
+                                          value: item['progress'] as double,
+                                          backgroundColor: Colors.white24,
+                                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF00E5FF)),
+                                          minHeight: 3,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              // Title
+                              Text(
+                                item['title'] as String,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              // Time left
+                              Text(
+                                item['time'] as String,
+                                style: const TextStyle(color: Colors.white54, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  _buildHorizontalPosterRow(docList, lang),
-                ],
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-                const SliverToBoxAdapter(child: SizedBox(height: 100)),
-              ],
+              // ==========================================
+              // 6. POPULAR SHORT DRAMAS (Screen 2 preview)
+              // ==========================================
+              _buildSectionHeader('Popular Short Dramas', () => _openShortDramaScreen('Trending')),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 220,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: shortDramas.length,
+                    itemBuilder: (context, index) {
+                      final drama = shortDramas[index];
+                      return Container(
+                        width: 130,
+                        margin: const EdgeInsets.only(right: 12),
+                        child: GestureDetector(
+                          onTap: () => _openShortDramaScreen(drama.genre),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CachedNetworkImage(
+                                        imageUrl: drama.posterUrl,
+                                        fit: BoxFit.cover,
+                                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                      ),
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF7C4DFF),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: const Text(
+                                            'MSIXA HD',
+                                            style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        bottom: 6,
+                                        right: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withOpacity(0.7),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.remove_red_eye_rounded, color: Colors.white70, size: 9),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                drama.views,
+                                                style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                drama.title,
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '(${drama.totalEpisodes})',
+                                style: const TextStyle(color: Colors.white54, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+              // ==========================================
+              // 7. BLOCKBUSTER MOVIES (Full Movies HD & 4K)
+              // ==========================================
+              _buildSectionHeader('Blockbuster Movies', () => setState(() => _selectedCategory = 'movies')),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              _buildHorizontalTitlesRow(moviesList),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+              // ==========================================
+              // 8. 24x7 LIVE TV CHANNELS (Instant ExoPlayer)
+              // ==========================================
+              _buildSectionHeader('24x7 Live TV Channels', () => setState(() => _selectedCategory = 'live_tv')),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              _buildLiveTvRow(liveList),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+              // ==========================================
+              // 9. TOP WEB SERIES (All Episodes)
+              // ==========================================
+              _buildSectionHeader('Top Web Series', () => setState(() => _selectedCategory = 'tv_shows')),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              _buildHorizontalTitlesRow(seriesList),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+              // ==========================================
+              // 10. ANIME & KIDS SPECIALS
+              // ==========================================
+              _buildSectionHeader('Anime & Kids Specials', () => setState(() => _selectedCategory = 'kids')),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              _buildHorizontalTitlesRow([...animeList, ...kidsList]),
+              const SliverToBoxAdapter(child: SizedBox(height: 36)),
             ],
           ),
         );
@@ -1289,307 +1405,177 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     );
   }
 
-  Widget _buildCategoryChip(String key, String label) {
-    final isSelected = _activeCategory == key;
+  // ==========================================
+  // HELPER WIDGETS
+  // ==========================================
+  Widget _buildPill(String id, String label) {
+    final isSelected = _selectedCategory == id;
     return GestureDetector(
-      onTap: () => setState(() => _activeCategory = key),
-      child: Container(
+      onTap: () {
+        if (id == 'dramas') {
+          _openShortDramaScreen('Trending');
+          return;
+        }
+        setState(() => _selectedCategory = id);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF00E5FF) : Colors.white.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(16),
+          color: isSelected ? const Color(0xFF00E5FF) : Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isSelected ? const Color(0xFF00E5FF) : Colors.white12,
+            width: isSelected ? 1.2 : 0.8,
           ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isSelected ? Colors.black : Colors.white70,
-              fontSize: 11,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLanguagePill(String key, String label) {
-    final isSelected = _activeLanguage.toLowerCase() == key.toLowerCase();
-    return GestureDetector(
-      onTap: () => setState(() => _activeLanguage = key),
-      child: Container(
-        margin: const EdgeInsets.only(right: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF7C4DFF).withOpacity(0.3) : Colors.white.withOpacity(0.04),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF7C4DFF) : Colors.white10,
-            width: 0.8,
-          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFF00E5FF).withOpacity(0.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? const Color(0xFF00E5FF) : Colors.white60,
-            fontSize: 9.5,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            color: isSelected ? Colors.black : Colors.white70,
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildSectionTitle({required String title, String? actionLabel, VoidCallback? onAction}) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
+  Widget _buildQuickTile({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 74,
+          decoration: BoxDecoration(
+            color: const Color(0xFF101726),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withOpacity(0.07)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.3),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: iconColor.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: iconColor, size: 18),
+              ),
+              const SizedBox(height: 6),
+              Text(
                 title,
-                style: GoogleFonts.outfit(
+                style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.3,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-            ),
-            if (actionLabel != null && onAction != null)
-              GestureDetector(
-                onTap: onAction,
-                child: Text(
-                  actionLabel,
-                  style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.w600),
-                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  SliverToBoxAdapter _buildSectionHeader(String title, VoidCallback onSeeAll) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: GoogleFonts.outfit(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
+            ),
+            TextButton(
+              onPressed: onSeeAll,
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 30)),
+              child: const Text(
+                'See All >',
+                style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  // ==========================================
-  // NETFLIX-STYLE HERO BILLBOARD
-  // ==========================================
-  Widget _buildNetflixHeroBillboard(EntertainmentTitle featured, LanguageService lang) {
-    final isInList = _myList.contains(featured.id);
-    return Container(
-      height: 380,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Banner Image
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: CachedNetworkImage(
-              imageUrl: featured.bannerUrl,
-              fit: BoxFit.cover,
-              placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-              errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
-            ),
-          ),
-
-          // Gradient Overlay
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  Colors.black.withOpacity(0.3),
-                  Colors.black.withOpacity(0.95),
-                ],
-                stops: const [0.3, 0.65, 1.0],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
-          ),
-
-          // Content Overlays
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Top Tagline Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF7C4DFF).withOpacity(0.85),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    featured.tagline.toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                  ),
-                ),
-                const SizedBox(height: 6),
-
-                // Title
-                Text(
-                  featured.title,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-
-                // Tags
-                Text(
-                  '${featured.categoryLabel} • ${featured.quality} • ${featured.releaseYear} • ${featured.language}',
-                  style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 14),
-
-                // Action Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Play Button
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                      icon: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 24),
-                      label: Text(
-                        featured.playbackType == PlaybackType.providerLink
-                            ? 'Watch on ${featured.providerName}'
-                            : 'Watch Free',
-                        style: const TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.bold),
-                      ),
-                      onPressed: () => _playTitle(featured),
-                    ),
-                    const SizedBox(width: 10),
-
-                    // My List Button
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white38),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                      icon: Icon(
-                        isInList ? Icons.check_rounded : Icons.add_rounded,
-                        color: isInList ? const Color(0xFF00E5FF) : Colors.white,
-                        size: 20,
-                      ),
-                      label: Text(
-                        isInList ? 'In List' : 'My List',
-                        style: TextStyle(
-                          color: isInList ? const Color(0xFF00E5FF) : Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                      onPressed: () => _toggleMyList(featured.id),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Info Button
-                    IconButton(
-                      icon: const Icon(Icons.info_outline_rounded, color: Colors.white, size: 22),
-                      onPressed: () => _openTitleDetails(featured),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==========================================
-  // SIGNATURE NETFLIX "TOP 10" ROW WITH METALLIC NUMBERS
-  // ==========================================
-  Widget _buildNetflixTop10Row(List<EntertainmentTitle> titles, LanguageService lang) {
+  Widget _buildHorizontalTitlesRow(List<EntertainmentTitle> titles) {
     return SliverToBoxAdapter(
       child: SizedBox(
-        height: 190,
+        height: 220,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           itemCount: titles.length,
           itemBuilder: (context, index) {
-            final title = titles[index];
-            final rank = index + 1;
-            return GestureDetector(
-              onTap: () => _openTitleDetails(title),
-              child: Container(
-                width: 140,
-                margin: const EdgeInsets.only(right: 12),
-                child: Stack(
+            final t = titles[index];
+            return Container(
+              width: 130,
+              margin: const EdgeInsets.only(right: 12),
+              child: GestureDetector(
+                onTap: () => _openTitleDetails(t),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Giant Rank Number
-                    Positioned(
-                      left: -4,
-                      bottom: -10,
-                      child: Text(
-                        '$rank',
-                        style: GoogleFonts.syne(
-                          fontSize: 100,
-                          fontWeight: FontWeight.w900,
-                          color: const Color(0xFF162035),
-                          shadows: [
-                            const Shadow(
-                              color: Color(0xFF00E5FF),
-                              blurRadius: 1.5,
-                              offset: Offset(1, 1),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Poster
-                    Positioned(
-                      left: 36,
-                      top: 0,
-                      bottom: 0,
-                      right: 0,
+                    Expanded(
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(12),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
                             CachedNetworkImage(
-                              imageUrl: title.posterUrl,
+                              imageUrl: t.posterUrl,
                               fit: BoxFit.cover,
                               placeholder: (_, __) => Container(color: const Color(0xFF101726)),
                               errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
                             ),
+                            // Quality Badge
                             Positioned(
                               top: 6,
                               left: 6,
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF7C4DFF),
-                                  borderRadius: BorderRadius.circular(3),
+                                  color: t.quality.contains('4K') ? const Color(0xFFD97706) : const Color(0xFF059669),
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
-                                child: const Text(
-                                  'TOP 10',
-                                  style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  t.quality,
+                                  style: const TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ),
@@ -1597,6 +1583,18 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t.title,
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      t.durationOrSeasons,
+                      style: const TextStyle(color: Colors.white54, fontSize: 10),
+                    ),
                   ],
                 ),
               ),
@@ -1607,175 +1605,89 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
     );
   }
 
-  // ==========================================
-  // HORIZONTAL POSTER ROWS (2:3 Cinema Ratio)
-  // ==========================================
-  Widget _buildHorizontalPosterRow(List<EntertainmentTitle> titles, LanguageService lang) {
-    return SliverToBoxAdapter(
-      child: SizedBox(
-        height: 185,
-        child: ListView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: titles.length,
-          itemBuilder: (context, index) {
-            final title = titles[index];
-            return GestureDetector(
-              onTap: () => _openTitleDetails(title),
-              child: Container(
-                width: 115,
-                margin: const EdgeInsets.only(right: 10),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CachedNetworkImage(
-                        imageUrl: title.posterUrl,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
-                      ),
-                      // Provider or Quality Badge
-                      Positioned(
-                        top: 6,
-                        left: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: _getProviderColor(title.providerName),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: Text(
-                            title.providerName.toUpperCase(),
-                            style: const TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [Colors.transparent, Colors.black.withOpacity(0.9)],
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                            ),
-                          ),
-                          child: Text(
-                            title.title,
-                            style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // HORIZONTAL LIVE TV ROW (16:9 Broadcast Ratio)
-  // ==========================================
-  Widget _buildHorizontalLiveTvRow(List<EntertainmentTitle> channels, LanguageService lang) {
+  Widget _buildLiveTvRow(List<EntertainmentTitle> liveList) {
     return SliverToBoxAdapter(
       child: SizedBox(
         height: 145,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: channels.length,
+          itemCount: liveList.length,
           itemBuilder: (context, index) {
-            final ch = channels[index];
-            return GestureDetector(
-              onTap: () => _playTitle(ch),
-              child: Container(
-                width: 210,
-                margin: const EdgeInsets.only(right: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
-                  color: const Color(0xFF101726),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CachedNetworkImage(
-                        imageUrl: ch.bannerUrl,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
-                      ),
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Colors.transparent, Colors.black.withOpacity(0.9)],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: const [
-                              Icon(Icons.fiber_manual_record_rounded, color: Colors.white, size: 8),
-                              SizedBox(width: 3),
-                              Text(
-                                'LIVE',
-                                style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 8,
-                        left: 8,
-                        right: 8,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+            final ch = liveList[index];
+            return Container(
+              width: 190,
+              margin: const EdgeInsets.only(right: 12),
+              child: GestureDetector(
+                onTap: () => _playTitle(ch),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Text(
-                              ch.title,
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            CachedNetworkImage(
+                              imageUrl: ch.posterUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                              errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
                             ),
-                            Text(
-                              '${ch.viewerCount} watching',
-                              style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 10),
+                            Container(color: Colors.black.withOpacity(0.35)),
+                            // RED LIVE PULSE BADGE
+                            Positioned(
+                              top: 8,
+                              left: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE50914),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: const [
+                                    Icon(Icons.circle, color: Colors.white, size: 6),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'LIVE',
+                                      style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            // Center Play Icon
+                            Center(
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.6),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white70),
+                                ),
+                                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      ch.title,
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      ch.viewerCount,
+                      style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.w600),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -1786,414 +1698,201 @@ class _EntertainmentScreenState extends State<EntertainmentScreen> {
   }
 
   // ==========================================
-  // VERTICAL POSTER CARD (Grid View for Search/Category)
+  // TITLE DETAILS BOTTOM SHEET MODAL
+  // With Episode Selector & Instant Play
   // ==========================================
-  Widget _buildVerticalPosterCard(EntertainmentTitle title, LanguageService lang) {
-    return GestureDetector(
-      onTap: () => _openTitleDetails(title),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white10),
-          color: const Color(0xFF101726),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CachedNetworkImage(
-                imageUrl: title.posterUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: const Color(0xFF101726)),
-                errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
-              ),
-              Positioned(
-                top: 4,
-                left: 4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: _getProviderColor(title.providerName),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: Text(
-                    title.providerName.toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 6.5, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.transparent, Colors.black.withOpacity(0.9)],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                  ),
-                  child: Text(
-                    title.title,
-                    style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget _buildDetailsSheet(EntertainmentTitle title) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.85,
+      decoration: const BoxDecoration(
+        color: Color(0xFF0D1322),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-    );
-  }
-
-  // ==========================================
-  // NETFLIX / HOTSTAR TITLE DETAILS MODAL SHEET
-  // (Full BRD ENT-04 & ENT-05 Implementation)
-  // ==========================================
-  Widget _buildNetflixDetailsSheet(EntertainmentTitle title) {
-    final isInList = _myList.contains(title.id);
-    return StatefulBuilder(
-      builder: (context, setSheetState) {
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.88,
-          decoration: const BoxDecoration(
-            color: Color(0xFF0F1523),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      child: Column(
+        children: [
+          // Drag handle
+          Container(
+            margin: const EdgeInsets.only(top: 10, bottom: 6),
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
           ),
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.only(top: 8, bottom: 4),
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(color: Colors.white30, borderRadius: BorderRadius.circular(2)),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Backdrop Banner
-                      Stack(
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Poster Banner Frame
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      height: 180,
+                      width: double.infinity,
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
                           CachedNetworkImage(
                             imageUrl: title.bannerUrl,
-                            height: 220,
-                            width: double.infinity,
                             fit: BoxFit.cover,
+                            placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                            errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
                           ),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: IconButton(
-                              icon: const Icon(Icons.close_rounded, color: Colors.white, size: 24),
-                              onPressed: () => Navigator.pop(context),
+                          Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [Colors.black.withOpacity(0.7), Colors.transparent],
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                              ),
                             ),
                           ),
-                          Positioned.fill(
-                            child: Center(
-                              child: GestureDetector(
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  _playTitle(title);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.65),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 1.5),
-                                  ),
-                                  child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+                          Center(
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.pop(context);
+                                _playTitle(title);
+                              },
+                              child: Container(
+                                width: 54,
+                                height: 54,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF00E5FF),
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF00E5FF).withOpacity(0.5),
+                                      blurRadius: 16,
+                                    ),
+                                  ],
                                 ),
+                                child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 36),
                               ),
                             ),
                           ),
                         ],
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title.title,
-                              style: GoogleFonts.outfit(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            // Meta Row
-                            Row(
-                              children: [
-                                Text(
-                                  title.releaseYear,
-                                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white12,
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                  child: Text(
-                                    title.ageRating,
-                                    style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  title.durationOrSeasons,
-                                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF7C4DFF).withOpacity(0.25),
-                                    border: Border.all(color: const Color(0xFF7C4DFF), width: 0.8),
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                  child: Text(
-                                    title.quality,
-                                    style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 9, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                const Spacer(),
-                                // Provider Badge
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: _getProviderColor(title.providerName),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    title.providerName.toUpperCase(),
-                                    style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
 
-                            // Main Action Button (BRD ENT-05)
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: title.playbackType == PlaybackType.providerLink
-                                      ? _getProviderColor(title.providerName)
-                                      : Colors.white,
-                                  foregroundColor: title.playbackType == PlaybackType.providerLink
-                                      ? Colors.white
-                                      : Colors.black,
-                                  padding: const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                ),
-                                icon: Icon(
-                                  title.playbackType == PlaybackType.providerLink
-                                      ? Icons.open_in_new_rounded
-                                      : Icons.play_arrow_rounded,
-                                  size: 22,
-                                ),
-                                label: Text(
-                                  title.availabilityLabel,
-                                  style: TextStyle(
-                                    color: title.playbackType == PlaybackType.providerLink ? Colors.white : Colors.black,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  _playTitle(title);
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Synopsis
-                            Text(
-                              title.description,
-                              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13, height: 1.4),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Starring: ${title.cast}',
-                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Creator / Director: ${title.director}',
-                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Action Bar (My List, Share)
-                            Row(
-                              children: [
-                                Column(
-                                  children: [
-                                    IconButton(
-                                      icon: Icon(
-                                        isInList ? Icons.check_rounded : Icons.add_rounded,
-                                        color: isInList ? const Color(0xFF00E5FF) : Colors.white,
-                                      ),
-                                      onPressed: () {
-                                        _toggleMyList(title.id);
-                                        setSheetState(() {});
-                                      },
-                                    ),
-                                    Text(
-                                      isInList ? 'In List' : 'My List',
-                                      style: TextStyle(
-                                        color: isInList ? const Color(0xFF00E5FF) : Colors.white70,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 28),
-                                Column(
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.share_rounded, color: Colors.white),
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text('Sharing ${title.title}')),
-                                        );
-                                      },
-                                    ),
-                                    const Text('Share', style: TextStyle(color: Colors.white70, fontSize: 10)),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-
-                            // Episodes List (For Multi-Episode Web Series)
-                            if (title.episodes != null && title.episodes!.isNotEmpty) ...[
-                              const Divider(color: Colors.white12),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Episodes (${title.episodes!.length})',
-                                    style: GoogleFonts.outfit(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    title.durationOrSeasons,
-                                    style: const TextStyle(color: Colors.white54, fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: title.episodes!.length,
-                                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                                itemBuilder: (context, idx) {
-                                  final ep = title.episodes![idx];
-                                  return GestureDetector(
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      _playTitle(title, episode: ep);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.04),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: Colors.white10),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(6),
-                                            child: Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                CachedNetworkImage(
-                                                  imageUrl: ep.thumbnailUrl,
-                                                  width: 100,
-                                                  height: 60,
-                                                  fit: BoxFit.cover,
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets.all(6),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.black.withOpacity(0.6),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  ep.title,
-                                                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  ep.duration,
-                                                  style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 11),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  ep.description,
-                                                  style: const TextStyle(color: Colors.white54, fontSize: 11),
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ],
+                  // Title & Meta Info
+                  Text(
+                    title.title,
+                    style: GoogleFonts.syne(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF00E5FF).withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          title.quality,
+                          style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      Text(title.releaseYear, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                      const SizedBox(width: 8),
+                      Text(title.ageRating, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                      const SizedBox(width: 8),
+                      Text(title.durationOrSeasons, style: const TextStyle(color: Colors.white60, fontSize: 12)),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+                  const SizedBox(height: 14),
 
-  Color _getProviderColor(String provider) {
-    final p = provider.toLowerCase();
-    if (p.contains('netflix')) return const Color(0xFFE50914);
-    if (p.contains('hotstar')) return const Color(0xFF0C20D6);
-    if (p.contains('prime')) return const Color(0xFF00A8E1);
-    if (p.contains('zee5')) return const Color(0xFF8230C6);
-    if (p.contains('jiocinema')) return const Color(0xFFD80065);
-    return const Color(0xFF00E5FF);
+                  // Watch Now Big Button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF00E5FF),
+                        foregroundColor: Colors.black,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                      label: Text(
+                        title.availabilityLabel,
+                        style: GoogleFonts.syne(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _playTitle(title);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Synopsis Description
+                  Text(
+                    title.description,
+                    style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Cast: ${title.cast}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  Text('Director: ${title.director}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  const SizedBox(height: 20),
+
+                  // Multi-Episode List (if available)
+                  if (title.episodes != null && title.episodes!.isNotEmpty) ...[
+                    Text(
+                      'Episodes (${title.episodes!.length})',
+                      style: GoogleFonts.syne(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 10),
+                    ...List.generate(title.episodes!.length, (idx) {
+                      final ep = title.episodes![idx];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141D30),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: SizedBox(
+                              width: 60,
+                              height: 40,
+                              child: CachedNetworkImage(
+                                imageUrl: ep.thumbnailUrl,
+                                fit: BoxFit.cover,
+                                placeholder: (_, __) => Container(color: Colors.white10),
+                                errorWidget: (_, __, ___) => Container(color: Colors.white10),
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            ep.title,
+                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            ep.duration,
+                            style: const TextStyle(color: Colors.white54, fontSize: 11),
+                          ),
+                          trailing: const Icon(Icons.play_circle_outline_rounded, color: Color(0xFF00E5FF), size: 26),
+                          onTap: () {
+                            Navigator.pop(context);
+                            _playTitle(title, idx);
+                          },
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

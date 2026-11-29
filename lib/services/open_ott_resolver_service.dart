@@ -2,21 +2,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 /// Media stream type
-enum OttStreamType { hls, mp4, youtube }
+enum OttStreamType { hls, mp4, direct }
 
 /// Stream source with automatic fallback mirrors
 class OttMediaSource {
   final String primaryUrl;
   final List<String> fallbackUrls;
   final OttStreamType streamType;
-  final String? youtubeId;
+  final String? mediaId;
   final Map<String, String>? headers;
 
   const OttMediaSource({
     required this.primaryUrl,
     this.fallbackUrls = const [],
     this.streamType = OttStreamType.hls,
-    this.youtubeId,
+    this.mediaId,
     this.headers,
   });
 
@@ -27,7 +27,7 @@ class OttMediaSource {
       ];
 }
 
-/// Short Drama Episode Model (DramaBox & ReelShort Standard)
+/// Short Drama Episode Model (MSIXA In-App Drama Standard)
 class ShortDramaEpisode {
   final int episodeNumber;
   final String title;
@@ -35,7 +35,7 @@ class ShortDramaEpisode {
   final String duration;
   final String description;
   final String thumbnailUrl;
-  final String? youtubeId;
+  final String? videoId;
   final String? directStreamUrl;
 
   const ShortDramaEpisode({
@@ -45,7 +45,7 @@ class ShortDramaEpisode {
     required this.duration,
     required this.description,
     required this.thumbnailUrl,
-    this.youtubeId,
+    this.videoId,
     this.directStreamUrl,
   });
 }
@@ -55,15 +55,15 @@ class ShortDramaSeries {
   final String id;
   final String title;
   final String hindiTitle;
-  final String genre; // 'Romance', 'Revenge', 'CEO', 'Royal', 'K-Drama'
+  final String genre; // 'Romance', 'Billionaire', 'Revenge', 'Family'
   final String tagline;
   final String description;
   final String posterUrl; // 2:3 vertical cover
-  final String totalEpisodes; // e.g. "24 Episodes"
-  final String views; // e.g. "4.8M Views"
+  final String totalEpisodes; // e.g. "80 Episodes"
+  final String views; // e.g. "8.5M Views"
   final String rating; // e.g. "4.9 ★"
-  final bool isFullStory; // true for full story, false for teaser/preview (BRD ENT-06)
-  final String availabilityLabel; // 'Full Story Available', 'Teaser / Preview'
+  final bool isFullStory;
+  final String availabilityLabel; // 'MSIXA HD', 'Exclusive'
   final List<ShortDramaEpisode> episodes;
 
   const ShortDramaSeries({
@@ -78,15 +78,15 @@ class ShortDramaSeries {
     required this.views,
     this.rating = '4.9 ★',
     this.isFullStory = true,
-    this.availabilityLabel = 'Full Story Available',
+    this.availabilityLabel = 'MSIXA HD',
     required this.episodes,
   });
 }
 
-/// Open-Source Direct OTT Resolver Service
+/// Open-Source Direct OTT Resolver Service for MSIXA Player
 /// - Multi-mirror CDN failover
 /// - Zero server costs
-/// - High-speed caching
+/// - High-speed caching & in-app playback
 class OpenOttResolverService {
   static final OpenOttResolverService _instance = OpenOttResolverService._internal();
   factory OpenOttResolverService() => _instance;
@@ -97,164 +97,206 @@ class OpenOttResolverService {
 
   /// Resolves the best active stream URL with failover
   Future<String> resolveActiveStream(OttMediaSource source) async {
-    if (source.youtubeId != null && source.youtubeId!.isNotEmpty) {
-      return source.youtubeId!;
+    if (source.mediaId != null && source.mediaId!.isNotEmpty) {
+      return source.mediaId!;
     }
 
     if (_resolvedWorkingUrls.containsKey(source.primaryUrl)) {
       return _resolvedWorkingUrls[source.primaryUrl]!;
     }
 
-    // Default to primary URL; player will automatically try fallbacks if error occurs
     _resolvedWorkingUrls[source.primaryUrl] = source.primaryUrl;
     return source.primaryUrl;
   }
 
   // ==========================================
-  // VIRAL SHORT DRAMAS (DramaBox & ReelShort Style)
-  // 1-2 Minute Vertical Addictive Episodes
+  // VIRAL SHORT DRAMAS (100% In-App MSIXA Dramas)
+  // Matching UI Reference Screen 2 & 1
   // ==========================================
   static final List<ShortDramaSeries> viralShortDramas = [
     ShortDramaSeries(
-      id: 'drama_princess_shortmax',
-      title: 'Sorry, Not a Princess (शॉर्टमैक्स स्पेशल)',
-      hindiTitle: 'सॉरी, नॉट अ प्रिंसेस - शॉर्ट ड्रामा',
-      genre: 'ShortMax Drama',
-      tagline: 'अमीर घराने की असली वारिस की रोमांचक वापसी',
-      description: 'After years of hiding her identity, the disowned heiress returns to face the elite society and reclaim what was stolen from her.',
+      id: 'drama_ceo_hidden_wife',
+      title: "The CEO's Hidden Wife",
+      hindiTitle: 'सीईओ की गुप्त पत्नी',
+      genre: 'Billionaire',
+      tagline: 'Short Drama • 80 Episodes',
+      description: 'Living as a modest secretary by day, nobody knows she is actually the lawful wife of the city’s most feared billionaire.',
       posterUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&q=80',
-      totalEpisodes: '25 Episodes',
-      views: '5.8M Views',
+      totalEpisodes: '80 Episodes',
+      views: '8.5M Views',
       rating: '4.9 ★',
       isFullStory: true,
-      availabilityLabel: 'Full Story Available',
+      availabilityLabel: 'MSIXA HD',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
-          title: 'Ep 1: The Return of the Real Heiress',
-          hindiTitle: 'एपिसोड 1: असली वारिस की शानदार वापसी',
-          duration: '1m 45s',
-          description: 'Stepping into the ballroom uninvited, she shocks everyone who believed she was gone.',
+          title: 'Ep 1: The Contract Marriage Contract',
+          hindiTitle: 'एपिसोड 1: गुप्त विवाह का समझौता',
+          duration: '1m 50s',
+          description: 'A sudden encounter in the executive boardroom changes everything.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&q=80',
-          youtubeId: '7DEPWW5cnTg',
+          videoId: '7DEPWW5cnTg',
         ),
         ShortDramaEpisode(
           episodeNumber: 2,
-          title: 'Ep 2: Unmasking The False Bride',
-          hindiTitle: 'एपिसोड 2: झूठी दुल्हन का पर्दाफाश',
-          duration: '2m 10s',
-          description: 'The confrontation at the high-society gala reaches boiling point.',
+          title: 'Ep 2: Protecting Her in Public',
+          hindiTitle: 'एपिसोड 2: भरी महफिल में सुरक्षा',
+          duration: '2m 15s',
+          description: 'When the scheming rivals try to humiliate her, the CEO steps forward.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
-          youtubeId: 'es1h31Yf1NE',
+          videoId: 'es1h31Yf1NE',
         ),
         ShortDramaEpisode(
           episodeNumber: 3,
-          title: 'Ep 3: The Grand Reckoning',
-          hindiTitle: 'एपिसोड 3: अंतिम हिसाब-किताब और जीत',
+          title: 'Ep 3: The Truth Unfolds',
+          hindiTitle: 'एपिसोड 3: सच का चौंकाने वाला खुलासा',
           duration: '2m 05s',
-          description: 'The final contract is signed, leaving the scheming relatives with nothing.',
+          description: 'The real heiress identity is finally recognized by the board.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=600&q=80',
-          youtubeId: 'YQUUTX1g8PQ',
+          videoId: 'YQUUTX1g8PQ',
         ),
       ],
     ),
     ShortDramaSeries(
-      id: 'drama_billionaire_reelshort',
-      title: 'Her Billionaire Father (रीलशॉर्ट स्पेशल)',
-      hindiTitle: 'अरबपति पिता और लाडली बेटी',
-      genre: 'ReelShort Drama',
-      tagline: 'अमीर पिता और अनाथालय में पली बेटी का भावुक मिलन',
-      description: 'Living in poverty, Lily had no idea that her real biological father is the nation’s most powerful corporate billionaire who has spent 18 years looking for her.',
+      id: 'drama_billionaire_husband',
+      title: 'Billionaire Husband',
+      hindiTitle: 'अरबपति पति का दोहरा जीवन',
+      genre: 'Billionaire',
+      tagline: 'The Double Life of My Billionaire Husband',
+      description: 'Everyone thought she married an ordinary courier driver, until the world’s top enterprise knelt before him.',
       posterUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&q=80',
-      totalEpisodes: '12 Episodes',
+      totalEpisodes: '72 Episodes',
       views: '7.2M Views',
       rating: '4.9 ★',
       isFullStory: true,
-      availabilityLabel: 'Full Story Available',
+      availabilityLabel: 'MSIXA HD',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
-          title: 'Ep 1: The DNA Test in the Street',
-          hindiTitle: 'एपिसोड 1: सड़क पर हुआ डीएनए परीक्षण',
-          duration: '2m 15s',
-          description: 'A fleet of Rolls-Royce limousines surrounds the small flower shop.',
+          title: 'Ep 1: The Ordinary Husband',
+          hindiTitle: 'एपिसोड 1: साधारण पति की असाधारण सच्चाई',
+          duration: '2m 10s',
+          description: 'He quietly delivers the anniversary bouquet, hiding his true empire.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&q=80',
-          youtubeId: 'S3DrC-HQO4Q',
+          videoId: 'S3DrC-HQO4Q',
         ),
-      ],
-    ),
-    ShortDramaSeries(
-      id: 'drama_last_promise',
-      title: 'The Last Promise (द लास्ट प्रॉमिस)',
-      hindiTitle: 'द लास्ट प्रॉमिस - सस्पेंस लव स्टोरी',
-      genre: 'ReelTales Romance',
-      tagline: 'वो मुझे ऐसे देख रहा था जैसे कोई अजनबी हो...',
-      description: 'Waking up after the accident, her husband of five years looks at her like a complete stranger. But his eyes hide a dangerous secret.',
-      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-      totalEpisodes: '16 Episodes',
-      views: '4.4M Views',
-      rating: '4.8 ★',
-      isFullStory: true,
-      availabilityLabel: 'Full Story Available',
-      episodes: [
         ShortDramaEpisode(
-          episodeNumber: 1,
-          title: 'Ep 1: He Looked Like a Stranger',
-          hindiTitle: 'एपिसोड 1: अजनबियों जैसी पहली नजर',
-          duration: '2m 20s',
-          description: 'The hospital room is dead silent as he walks in and asks who she is.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
-          youtubeId: 'zK_IsanOipQ',
-        ),
-      ],
-    ),
-    ShortDramaSeries(
-      id: 'drama_ishq_hindi',
-      title: 'Ishq: Hindi Love Story (इश्क)',
-      hindiTitle: 'इश्क - दिल छू लेने वाली कहानी',
-      genre: 'Hindi Romance',
-      tagline: 'कॉलेज रोमांस और पहली मोहब्बत का एहसास',
-      description: 'A sweet, emotional Hindi micro-drama following two university students whose unsaid feelings finally cross paths.',
-      posterUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
-      totalEpisodes: '10 Episodes',
-      views: '3.9M Views',
-      rating: '4.8 ★',
-      isFullStory: true,
-      availabilityLabel: 'Full Story Available',
-      episodes: [
-        ShortDramaEpisode(
-          episodeNumber: 1,
-          title: 'Ep 1: Pehli Mulaqaat (पहली मुलाकात)',
-          hindiTitle: 'एपिसोड 1: पहली मुलाकात का जादू',
+          episodeNumber: 2,
+          title: 'Ep 2: The VIP Black Card',
+          hindiTitle: 'एपिसोड 2: जब निकला ब्लैक कार्ड',
           duration: '1m 55s',
-          description: 'Rain pours over the campus as a shared umbrella sparks an unexpected bond.',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
-          youtubeId: 'pQ1DJC51CKg',
+          description: 'The luxury restaurant manager bows down in pure shock.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=600&q=80',
+          videoId: 'zK_IsanOipQ',
         ),
       ],
     ),
     ShortDramaSeries(
-      id: 'drama_gentleness_dramabox',
-      title: 'His Secret Gentleness (ड्रामाबॉक्स स्पेशल)',
-      hindiTitle: 'ड्रामाबॉक्स: सिर्फ उसके लिए मोहब्बत',
-      genre: 'DramaBox Special',
-      tagline: 'रूथलेस बॉस का सिर्फ उसके लिए झुकना...',
-      description: 'Known as the coldest CEO in the financial capital, he reveals his gentle, protective side only when she is in danger.',
+      id: 'drama_billionaire_heiress',
+      title: 'Billionaire Heiress',
+      hindiTitle: 'तलाकशुदा अरबपति वारिस',
+      genre: 'Revenge',
+      tagline: 'The Divorced Billionaire Heiress',
+      description: 'After signing the divorce papers, she takes off her apron and takes back the multi-billion dollar conglomerate.',
       posterUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&q=80',
-      totalEpisodes: '14 Episodes',
-      views: '6.1M Views',
+      totalEpisodes: '88 Episodes',
+      views: '9.1M Views',
       rating: '4.9 ★',
-      isFullStory: false,
-      availabilityLabel: 'Teaser / Highlights',
+      isFullStory: true,
+      availabilityLabel: 'MSIXA HD',
       episodes: [
         ShortDramaEpisode(
           episodeNumber: 1,
-          title: 'Ep 1: For Her Eyes Only',
-          hindiTitle: 'एपिसोड 1: उसका अनदेखा कोमल पहलू',
-          duration: '1m 40s',
-          description: 'In the high-pressure boardroom, the CEO stops the meeting just to answer her call.',
+          title: 'Ep 1: Goodbye to Yesterday',
+          hindiTitle: 'एपिसोड 1: कल को अलविदा और नई शुरुआत',
+          duration: '2m 20s',
+          description: 'Throwing the wedding ring on the table, she walks out in heels.',
           thumbnailUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&q=80',
-          youtubeId: 'LZVIQyGGIj4',
+          videoId: 'LZVIQyGGIj4',
+        ),
+        ShortDramaEpisode(
+          episodeNumber: 2,
+          title: 'Ep 2: The Chairwoman Takes Charge',
+          hindiTitle: 'एपिसोड 2: चेयरवुमन की कुर्सी पर ताजपोशी',
+          duration: '2m 05s',
+          description: 'Her ex-husband discovers her true position at the shareholder meeting.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&q=80',
+          videoId: 'pQ1DJC51CKg',
+        ),
+      ],
+    ),
+    ShortDramaSeries(
+      id: 'drama_forbidden_alpha',
+      title: 'Forbidden Alpha',
+      hindiTitle: 'प्रतिबंधित अल्फा लव स्टोरी',
+      genre: 'Romance',
+      tagline: 'Fated to My Forbidden Alpha',
+      description: 'The ancient moon pact binds them together, defying the ancient laws of two rival clans.',
+      posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+      totalEpisodes: '65 Episodes',
+      views: '6.4M Views',
+      rating: '4.8 ★',
+      isFullStory: true,
+      availabilityLabel: 'MSIXA HD',
+      episodes: [
+        ShortDramaEpisode(
+          episodeNumber: 1,
+          title: 'Ep 1: The Moonlight Encounter',
+          hindiTitle: 'एपिसोड 1: चांदनी रात की रहस्यमयी मुलाकात',
+          duration: '2m 15s',
+          description: 'A destiny that cannot be broken by time or distance.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&q=80',
+          videoId: '7DEPWW5cnTg',
+        ),
+      ],
+    ),
+    ShortDramaSeries(
+      id: 'drama_tere_bin',
+      title: 'Tere Bin',
+      hindiTitle: 'तेरे बिन - भावुक प्रेम कहानी',
+      genre: 'Romance',
+      tagline: 'Romance • Drama • Family',
+      description: 'A clash of immense ego, intense passion, and unbreakable family ties that captures hearts worldwide.',
+      posterUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
+      totalEpisodes: '58 Episodes',
+      views: '12.4M Views',
+      rating: '4.9 ★',
+      isFullStory: true,
+      availabilityLabel: 'TRENDING DRAMA',
+      episodes: [
+        ShortDramaEpisode(
+          episodeNumber: 1,
+          title: 'Ep 1: When Destinies Collide',
+          hindiTitle: 'एपिसोड 1: जब टकराईं दो तकदीरें',
+          duration: '3m 10s',
+          description: 'An unforgettable gaze across the decorated palace courtyard.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&q=80',
+          videoId: '0Kl1ucZuSZ8',
+        ),
+      ],
+    ),
+    ShortDramaSeries(
+      id: 'drama_mere_humsafar',
+      title: 'Mere Humsafar',
+      hindiTitle: 'मेरे हमसफ़र - हमसफ़र की तलाश',
+      genre: 'Family',
+      tagline: 'Heartfelt Family & Emotional Drama',
+      description: 'Raised under severe hardship, an innocent girl finds unexpected protection, love, and dignity.',
+      posterUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
+      totalEpisodes: '40 Episodes',
+      views: '10.8M Views',
+      rating: '4.9 ★',
+      isFullStory: true,
+      availabilityLabel: 'MSIXA HD',
+      episodes: [
+        ShortDramaEpisode(
+          episodeNumber: 5,
+          title: 'Ep 5: A Pillar of Support',
+          hindiTitle: 'एपिसोड 5: सहारा बनकर खड़ा हुआ हमसफ़र',
+          duration: '2m 45s',
+          description: 'He refuses to let anyone point a finger at her integrity.',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&q=80',
+          videoId: 'JWbnEt3xuos',
         ),
       ],
     ),

@@ -9,12 +9,576 @@ import '../providers/player_provider.dart';
 import '../services/language_service.dart';
 import '../services/open_ott_resolver_service.dart';
 
-/// ReelShort / DramaBox Full-Screen Vertical Short Drama Player
-/// Features:
-/// - Swipe UP to next episode (Ep 1 -> Ep 2 -> Ep 3)
-/// - Tap to Pause/Play
-/// - Interactive Episodes Drawer Sheet
-/// - Like, Share, and Auto-Next triggers
+/// ==========================================
+/// SCREEN 2: SHORT DRAMA CATEGORY SCREEN
+/// Matching UI Reference (Mockup Screen 2)
+/// ==========================================
+class ShortDramaCategoryScreen extends StatefulWidget {
+  final String initialCategory;
+  const ShortDramaCategoryScreen({Key? key, this.initialCategory = 'Trending'}) : super(key: key);
+
+  @override
+  State<ShortDramaCategoryScreen> createState() => _ShortDramaCategoryScreenState();
+}
+
+class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
+  late String _selectedCategory;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+  bool _isSearching = false;
+
+  final List<Map<String, String>> _categories = [
+    {'id': 'Trending', 'label': '🔥 Trending', 'icon': '🔥'},
+    {'id': 'Romance', 'label': '💜 Romance', 'icon': '💜'},
+    {'id': 'Billionaire', 'label': '👑 Billionaire', 'icon': '👑'},
+    {'id': 'Revenge', 'label': '⚔️ Revenge', 'icon': '⚔️'},
+    {'id': 'Family', 'label': '👥 Family', 'icon': '👥'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _playDrama(ShortDramaSeries series, [int episodeIdx = 0]) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShortDramaPlayerScreen(
+          series: series,
+          initialEpisodeIndex: episodeIdx,
+        ),
+      ),
+    );
+  }
+
+  List<ShortDramaSeries> _getFilteredDramas() {
+    final list = OpenOttResolverService.viralShortDramas;
+    if (_searchQuery.isNotEmpty) {
+      final q = _searchQuery.toLowerCase();
+      return list.where((d) =>
+        d.title.toLowerCase().contains(q) ||
+        d.hindiTitle.toLowerCase().contains(q) ||
+        d.genre.toLowerCase().contains(q)
+      ).toList();
+    }
+    if (_selectedCategory == 'Trending') {
+      return list;
+    }
+    return list.where((d) => d.genre.toLowerCase().contains(_selectedCategory.toLowerCase())).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dramas = _getFilteredDramas();
+    final featured = OpenOttResolverService.viralShortDramas.first;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF070B14),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF070B14),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: _isSearching
+            ? TextField(
+                controller: _searchController,
+                autofocus: true,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Search short dramas...',
+                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
+                  border: InputBorder.none,
+                ),
+                onChanged: (val) => setState(() => _searchQuery = val),
+              )
+            : Text(
+                'Short Drama',
+                style: GoogleFonts.syne(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+        actions: [
+          IconButton(
+            icon: Icon(
+              _isSearching ? Icons.close_rounded : Icons.search_rounded,
+              color: Colors.white,
+            ),
+            onPressed: () {
+              setState(() {
+                if (_isSearching) {
+                  _isSearching = false;
+                  _searchQuery = '';
+                  _searchController.clear();
+                } else {
+                  _isSearching = true;
+                }
+              });
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Sub-category Pills (Trending, Romance, Billionaire, Revenge, Family)
+            SizedBox(
+              height: 38,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _categories.length,
+                itemBuilder: (context, index) {
+                  final cat = _categories[index];
+                  final isSelected = _selectedCategory == cat['id'];
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedCategory = cat['id']!;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.only(right: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        gradient: isSelected
+                            ? const LinearGradient(
+                                colors: [Color(0xFF7C4DFF), Color(0xFF4F46E5)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              )
+                            : null,
+                        color: isSelected ? null : Colors.white.withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isSelected ? const Color(0xFF00E5FF).withOpacity(0.6) : Colors.white12,
+                          width: isSelected ? 1.2 : 0.8,
+                        ),
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: const Color(0xFF7C4DFF).withOpacity(0.4),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Text(
+                        cat['label']!,
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : Colors.white70,
+                          fontSize: 12,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 2. Hero Billboard Carousel Spotlight (Screen 2 Mockup)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              height: 185,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.5),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Billboard Background Image
+                    CachedNetworkImage(
+                      imageUrl: featured.posterUrl,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
+                      errorWidget: (_, __, ___) => Container(color: const Color(0xFF131A2A)),
+                    ),
+
+                    // Cinematic Gradient Overlay
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.black.withOpacity(0.85),
+                            Colors.black.withOpacity(0.4),
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.9),
+                          ],
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          stops: const [0.0, 0.4, 0.7, 1.0],
+                        ),
+                      ),
+                    ),
+
+                    // Top Indicators (MSIXA Tag & 1/5 counter)
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFFF007A), Color(0xFF7C4DFF)],
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'MSIXA EXCLUSIVE',
+                              style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.6),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              '1/5',
+                              style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Bottom Content (Title, Subtitle, Watch Now Button)
+                    Positioned(
+                      bottom: 14,
+                      left: 14,
+                      right: 14,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            featured.title,
+                            style: GoogleFonts.syne(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            featured.tagline,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          InkWell(
+                            onTap: () => _playDrama(featured),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFFFF007A), Color(0xFFD80065)],
+                                ),
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFFF007A).withOpacity(0.5),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: const [
+                                  Icon(Icons.play_arrow_rounded, color: Colors.white, size: 16),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Watch Now',
+                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Dots Indicator
+            const SizedBox(height: 10),
+            Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 14, height: 4, decoration: BoxDecoration(color: const Color(0xFF00E5FF), borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(width: 4),
+                  Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.white30, shape: BoxShape.circle)),
+                  const SizedBox(width: 4),
+                  Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.white30, shape: BoxShape.circle)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // 3. Section Header: Popular Short Dramas (See All >)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Popular Short Dramas',
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _selectedCategory = 'Trending');
+                    },
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 30)),
+                    child: const Text(
+                      'See All >',
+                      style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // 4. Horizontal Poster Carousel (2:3 Aspect Ratio)
+            SizedBox(
+              height: 220,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: dramas.length,
+                itemBuilder: (context, index) {
+                  final drama = dramas[index];
+                  return Container(
+                    width: 130,
+                    margin: const EdgeInsets.only(right: 12),
+                    child: GestureDetector(
+                      onTap: () => _playDrama(drama),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  CachedNetworkImage(
+                                    imageUrl: drama.posterUrl,
+                                    fit: BoxFit.cover,
+                                    placeholder: (_, __) => Container(color: const Color(0xFF101726)),
+                                    errorWidget: (_, __, ___) => Container(color: const Color(0xFF101726)),
+                                  ),
+                                  // Top Badge
+                                  Positioned(
+                                    top: 6,
+                                    left: 6,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF7C4DFF).withOpacity(0.9),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'MSIXA HD',
+                                        style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ),
+                                  // Gradient Overlay at bottom
+                                  Positioned(
+                                    bottom: 0,
+                                    left: 0,
+                                    right: 0,
+                                    child: Container(
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [Colors.black.withOpacity(0.85), Colors.transparent],
+                                          begin: Alignment.bottomCenter,
+                                          end: Alignment.topCenter,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  // Views badge
+                                  Positioned(
+                                    bottom: 6,
+                                    right: 6,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withOpacity(0.7),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.remove_red_eye_rounded, color: Colors.white70, size: 9),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            drama.views,
+                                            style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            drama.title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '(${drama.totalEpisodes})',
+                            style: const TextStyle(color: Colors.white54, fontSize: 10),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // 5. Browse by Category Section (4 Gradient Cards)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Browse by Category',
+                style: GoogleFonts.outfit(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  _buildCategoryCard('Romance', '💖', 'Romance', [const Color(0xFFEC4899), const Color(0xFFBE185D)]),
+                  const SizedBox(width: 10),
+                  _buildCategoryCard('Billionaire', '👑', 'Billionaire', [const Color(0xFFF59E0B), const Color(0xFFB45309)]),
+                  const SizedBox(width: 10),
+                  _buildCategoryCard('Revenge', '🔥', 'Revenge', [const Color(0xFFEF4444), const Color(0xFFB91C1C)]),
+                  const SizedBox(width: 10),
+                  _buildCategoryCard('Family', '👥', 'Family', [const Color(0xFF3B82F6), const Color(0xFF1D4ED8)]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryCard(String id, String emoji, String title, List<Color> colors) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedCategory = id;
+          });
+        },
+        child: Container(
+          height: 68,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: colors[0].withOpacity(0.3),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(emoji, style: const TextStyle(fontSize: 18)),
+              const SizedBox(height: 3),
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ==========================================
+/// FULL-SCREEN VERTICAL SHORT DRAMA PLAYER
+/// With Swipe Up/Down, Episode Drawer, and Likes
+/// ==========================================
 class ShortDramaPlayerScreen extends StatefulWidget {
   final ShortDramaSeries series;
   final int initialEpisodeIndex;
@@ -121,7 +685,7 @@ class _ShortDramaPlayerScreenState extends State<ShortDramaPlayerScreen> {
                   },
                   child: Container(
                     decoration: BoxDecoration(
-                      color: isCurrent ? const Color(0xFFE50914) : Colors.white.withOpacity(0.08),
+                      color: isCurrent ? const Color(0xFF00E5FF) : Colors.white.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: isCurrent ? Colors.white : Colors.white12,
@@ -132,7 +696,7 @@ class _ShortDramaPlayerScreenState extends State<ShortDramaPlayerScreen> {
                       child: Text(
                         '${idx + 1}',
                         style: TextStyle(
-                          color: isCurrent ? Colors.white : Colors.white70,
+                          color: isCurrent ? Colors.black : Colors.white70,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
@@ -241,7 +805,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   }
 
   void _loadEpisodeVideo() {
-    final ytId = widget.episode.youtubeId ?? '7DEPWW5cnTg';
+    final vId = widget.episode.videoId ?? '7DEPWW5cnTg';
     final html = '''
 <!DOCTYPE html>
 <html>
@@ -267,7 +831,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
 </head>
 <body>
   <iframe
-    src="https://www.youtube.com/embed/$ytId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&fs=1"
+    src="https://www.youtube.com/embed/$vId?autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&fs=1"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
     allowfullscreen>
   </iframe>
@@ -294,182 +858,171 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(color: Color(0xFFE50914)),
+                  const CircularProgressIndicator(color: Color(0xFF00E5FF)),
                   const SizedBox(height: 14),
                   Text(
-                    'Loading Ep ${widget.episode.episodeNumber}...',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    'Loading Episode ${widget.episode.episodeNumber}...',
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
                   ),
                 ],
               ),
             ),
           ),
 
-        // 3. Top Header Bar (Back button, Drama title, Quality)
+        // 3. Top Gradient with Back Button & Episode Number
         Positioned(
-          top: MediaQuery.of(context).padding.top + 8,
-          left: 12,
-          right: 12,
-          child: Row(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.6),
-                  shape: BoxShape.circle,
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 12,
+              right: 16,
+              bottom: 24,
+            ),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.black.withOpacity(0.8), Colors.transparent],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
                   onPressed: () => Navigator.pop(context),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.series.title,
+                        style: GoogleFonts.syne(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'Ep ${widget.episode.episodeNumber} of ${widget.series.episodes.length}',
+                        style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                // Episodes Drawer Button
+                GestureDetector(
+                  onTap: widget.onOpenEpisodesDrawer,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.video_collection_outlined, color: Colors.white, size: 14),
+                        SizedBox(width: 4),
+                        Text(
+                          'Episodes',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // 4. Right Side Action Floating Bar (Like, Episodes, Next)
+        Positioned(
+          right: 12,
+          bottom: 80,
+          child: Column(
+            children: [
+              // Like
+              GestureDetector(
+                onTap: widget.onToggleLike,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      widget.series.title,
-                      style: GoogleFonts.outfit(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Icon(
+                        widget.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        color: widget.isLiked ? const Color(0xFFFF007A) : Colors.white,
+                        size: 22,
+                      ),
                     ),
-                    Text(
-                      'Ep ${widget.episode.episodeNumber} of ${widget.series.episodes.length} • ${widget.series.genre}',
-                      style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 11, fontWeight: FontWeight.w600),
-                    ),
+                    const SizedBox(height: 3),
+                    const Text('Like', style: TextStyle(color: Colors.white, fontSize: 10)),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: widget.series.isFullStory ? const Color(0xFF059669) : const Color(0xFFD97706),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  widget.series.availabilityLabel.toUpperCase(),
-                  style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-        ),
+              const SizedBox(height: 16),
 
-        // 4. Right Action Bar (ReelShort / DramaBox Style)
-        Positioned(
-          right: 12,
-          bottom: 100,
-          child: Column(
-            children: [
-              // Like Button
-              _buildActionButton(
-                icon: widget.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                color: widget.isLiked ? const Color(0xFFE50914) : Colors.white,
-                label: widget.isLiked ? 'Liked' : 'Like',
-                onTap: widget.onToggleLike,
-              ),
-              const SizedBox(height: 18),
-
-              // Episodes Drawer Button
-              _buildActionButton(
-                icon: Icons.format_list_numbered_rounded,
-                color: const Color(0xFF00E5FF),
-                label: 'Episodes',
+              // Episodes
+              GestureDetector(
                 onTap: widget.onOpenEpisodesDrawer,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Icon(Icons.playlist_play_rounded, color: Colors.white, size: 24),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text('Episodes', style: TextStyle(color: Colors.white, fontSize: 10)),
+                  ],
+                ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
-              // Next Episode Button
-              _buildActionButton(
-                icon: Icons.skip_next_rounded,
-                color: Colors.white,
-                label: 'Next',
+              // Next Episode
+              GestureDetector(
                 onTap: widget.onNextEpisode,
-              ),
-              const SizedBox(height: 18),
-
-              // Share Button
-              _buildActionButton(
-                icon: Icons.share_rounded,
-                color: Colors.white,
-                label: 'Share',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Sharing ${widget.series.title} Ep ${widget.episode.episodeNumber}')),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-
-        // 5. Bottom Metadata Overlay
-        Positioned(
-          left: 14,
-          right: 80,
-          bottom: 24,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                widget.episode.title,
-                style: GoogleFonts.outfit(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                widget.episode.description,
-                style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11, height: 1.3),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Icon(Icons.swipe_up_rounded, color: Color(0xFF00E5FF), size: 14),
-                  const SizedBox(width: 4),
-                  const Text(
-                    'Swipe up for Next Episode',
-                    style: TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.w600),
-                  ),
-                ],
+                child: Column(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00E5FF).withOpacity(0.2),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFF00E5FF)),
+                      ),
+                      child: const Icon(Icons.arrow_downward_rounded, color: Color(0xFF00E5FF), size: 22),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text('Next Ep', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildActionButton({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.6),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white24, width: 0.8),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
     );
   }
 }
