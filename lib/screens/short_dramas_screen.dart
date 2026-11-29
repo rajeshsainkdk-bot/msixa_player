@@ -1120,6 +1120,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
+}
 }
