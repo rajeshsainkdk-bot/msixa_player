@@ -148,6 +148,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   bool _isLoading = true;
   bool _isDisposed = false;
   bool _isLandscape = false;
+  bool _hasSwitchedToDirect = false;
 
   @override
   void initState() {
@@ -155,32 +156,112 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
     _initWebPlayer();
   }
 
+  String _buildCleanHtml(String ytId) {
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #player-wrap { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    iframe { width: 100%; height: 100%; border: 0; }
+  </style>
+</head>
+<body>
+  <div id="player-wrap">
+    <iframe 
+      id="msixa-yt-player"
+      src="https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&controls=1&fs=1&enablejsapi=1&origin=https://www.youtube.com" 
+      frameborder="0" 
+      referrerpolicy="strict-origin-when-cross-origin"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+      allowfullscreen>
+    </iframe>
+  </div>
+  <script>
+    // Listen for iframe postMessage error codes (e.g. 150/101/153)
+    window.addEventListener('message', function(e) {
+      try {
+        var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (d && (d.event === 'onError' || (d.info && (d.info === 150 || d.info === 101 || d.info === 153)))) {
+          window.location.replace("https://m.youtube.com/watch?v=$ytId");
+        }
+      } catch(_) {}
+    });
+  </script>
+</body>
+</html>
+''';
+  }
+
+  void _injectCinemaCss(String url) {
+    if (url.contains('youtube.com') && !url.contains('embed')) {
+      _controller.runJavaScript('''
+        (function() {
+          var s = document.getElementById('msixa-cinema-css');
+          if (!s) {
+            s = document.createElement('style');
+            s.id = 'msixa-cinema-css';
+            s.innerHTML = 'header, #header-bar, ytm-pivot-bar-renderer, ytm-item-section-renderer, #comments, .watch-below-the-player, ytm-engagement-panel, ytm-search-box, .mobile-topbar-header, .ytm-header, ytm-chip-cloud-renderer { display: none !important; } html, body, .player-container, #player, .video-stream { background: #000 !important; width: 100vw !important; height: 100vh !important; } .player-container, #player { position: fixed !important; top: 0 !important; left: 0 !important; z-index: 99999 !important; }';
+            document.head.appendChild(s);
+          }
+          var v = document.querySelector('video');
+          if (v && v.paused) {
+            v.play().catch(function() {});
+          }
+        })();
+      ''');
+    }
+  }
+
+  void _switchToDirectPlayback() {
+    if (_isDisposed) return;
+    _hasSwitchedToDirect = true;
+    final ytId = widget.youtubeId ?? '';
+    if (ytId.isNotEmpty) {
+      if (mounted) setState(() => _isLoading = true);
+      _controller.loadRequest(Uri.parse('https://m.youtube.com/watch?v=$ytId'));
+    }
+  }
+
   void _initWebPlayer() {
     final ytId = widget.youtubeId ?? '';
-    final embedUrl = 'https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&controls=1&fs=1';
 
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..setUserAgent('Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) {
+          onPageStarted: (url) {
+            _injectCinemaCss(url);
+          },
+          onPageFinished: (url) {
+            _injectCinemaCss(url);
             if (mounted && !_isDisposed) {
               setState(() => _isLoading = false);
             }
           },
           onWebResourceError: (err) {
             debugPrint('OttPlayerScreen web error: ${err.description}');
+            if (!_isDisposed && ytId.isNotEmpty && !_hasSwitchedToDirect) {
+              _switchToDirectPlayback();
+            }
           },
         ),
       );
 
     if (controller.platform is AndroidWebViewController) {
       AndroidWebViewController.enableDebugging(false);
-      (controller.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
+      final android = controller.platform as AndroidWebViewController;
+      android.setMediaPlaybackRequiresUserGesture(false);
     }
 
-    controller.loadRequest(Uri.parse(embedUrl));
+    controller.loadHtmlString(_buildCleanHtml(ytId), baseUrl: 'https://www.youtube.com');
     _controller = controller;
   }
 
@@ -203,6 +284,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   void _stopAndPop() {
     _isDisposed = true;
     try {
+      _controller.runJavaScript("var v = document.querySelector('video'); if (v) v.pause();");
       _controller.loadRequest(Uri.parse('about:blank'));
     } catch (_) {}
     SystemChrome.setPreferredOrientations([
@@ -217,6 +299,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   void dispose() {
     _isDisposed = true;
     try {
+      _controller.runJavaScript("var v = document.querySelector('video'); if (v) v.pause();");
       _controller.loadRequest(Uri.parse('about:blank'));
     } catch (_) {}
     SystemChrome.setPreferredOrientations([
@@ -272,6 +355,23 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _hasSwitchedToDirect ? Icons.ondemand_video_rounded : Icons.hd_rounded,
+                        color: const Color(0xFF00E5FF),
+                        size: 22,
+                      ),
+                      tooltip: _hasSwitchedToDirect ? 'Cinema Embed' : 'Direct Full HD',
+                      onPressed: () {
+                        if (_hasSwitchedToDirect) {
+                          _hasSwitchedToDirect = false;
+                          setState(() => _isLoading = true);
+                          _controller.loadHtmlString(_buildCleanHtml(widget.youtubeId ?? ''), baseUrl: 'https://www.youtube.com');
+                        } else {
+                          _switchToDirectPlayback();
+                        }
+                      },
                     ),
                     IconButton(
                       icon: Icon(
