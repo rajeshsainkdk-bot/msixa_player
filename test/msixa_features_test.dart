@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:msixa_player/models/song.dart';
 import 'package:msixa_player/models/folder_hierarchy.dart';
 import 'package:msixa_player/services/cloud_backend_service.dart';
@@ -29,6 +30,7 @@ import 'package:msixa_player/screens/entertainment_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   group('1. Song Model & SubCategory Tests', () {
     test('Song model supports subCategory properly in toJson and fromJson', () {
       final song = Song(
