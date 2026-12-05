@@ -383,6 +383,9 @@ class ShortsService {
   /// Resolves direct playable HD stream (progressive MP4 or H.264+AAC) for native ExoPlayer
   /// with ZERO YouTube WebView branding and full auto-rotation.
   Future<Map<String, String>> resolveBestHdStream(String videoId, [String? category]) async {
+    if (videoId.trim().isEmpty) {
+      return {'videoUrl': '', 'audioUrl': '', 'fallbackUrl': '', 'resolution': '720p HD'};
+    }
     if (videoId.startsWith('http://') || videoId.startsWith('https://')) {
       final map = {'videoUrl': videoId, 'audioUrl': '', 'fallbackUrl': videoId, 'resolution': '1080p Full HD'};
       _hdStreamCache[videoId] = map;
@@ -415,7 +418,7 @@ class ShortsService {
 
       // Strictly filter H.264 (avc1) videoOnly + AAC audioOnly (never AV1)
       final h264Only = manifest.videoOnly
-          .where((v) => v.videoCodec.toLowerCase().contains('avc1') || v.codec.mimeType.contains('avc1'))
+          .where((v) => v.codec.toString().toLowerCase().contains('avc1'))
           .toList()
         ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
       final aacOnly = manifest.audioOnly

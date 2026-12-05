@@ -1397,11 +1397,11 @@ void main() {
       }
     });
 
-    test('ShortsService resolveBestHdStream handles empty ID gracefully with non-empty fallback stream', () async {
+    test('ShortsService resolveBestHdStream handles empty ID gracefully without throwing', () async {
       final res = await ShortsService().resolveBestHdStream('', 'Movies');
-      expect(res['videoUrl'], isNotNull);
-      expect(res['videoUrl']!.startsWith('http'), isTrue);
+      expect(res['videoUrl'], '');
       expect(res['audioUrl'], '');
+      expect(res['resolution'], '720p HD');
     });
   });
 }
