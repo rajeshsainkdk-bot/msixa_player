@@ -149,6 +149,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   bool _isDisposed = false;
   bool _isLandscape = false;
   bool _hasSwitchedToDirect = false;
+  Timer? _fallbackWatchdog;
 
   @override
   void initState() {
@@ -167,31 +168,67 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-    #player-wrap { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    #player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
     iframe { width: 100%; height: 100%; border: 0; }
   </style>
 </head>
 <body>
-  <div id="player-wrap">
-    <iframe 
-      id="msixa-yt-player"
-      src="https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&controls=1&fs=1&enablejsapi=1&origin=https://www.youtube.com" 
-      frameborder="0" 
-      referrerpolicy="strict-origin-when-cross-origin"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
-      allowfullscreen>
-    </iframe>
-  </div>
+  <div id="player"></div>
+  <script src="https://www.youtube.com/iframe_api"></script>
   <script>
-    // Listen for iframe postMessage error codes (e.g. 150/101/153)
-    window.addEventListener('message', function(e) {
+    var ytPlayer = null;
+    var readyFired = false;
+    function notifyDirect(reason) {
       try {
-        var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-        if (d && (d.event === 'onError' || (d.info && (d.info === 150 || d.info === 101 || d.info === 153)))) {
+        if (window.MsixaBridge) {
+          window.MsixaBridge.postMessage('switch_direct:' + reason);
+        } else {
           window.location.replace("https://m.youtube.com/watch?v=$ytId");
         }
       } catch(_) {}
-    });
+    }
+
+    function onYouTubeIframeAPIReady() {
+      try {
+        ytPlayer = new YT.Player('player', {
+          width: '100%',
+          height: '100%',
+          videoId: '$ytId',
+          host: 'https://www.youtube.com',
+          playerVars: {
+            autoplay: 1,
+            playsinline: 1,
+            modestbranding: 1,
+            rel: 0,
+            iv_load_policy: 3,
+            controls: 1,
+            fs: 1,
+            origin: 'https://com.msixa.player'
+          },
+          events: {
+            onReady: function(event) {
+              readyFired = true;
+              try { event.target.playVideo(); } catch(_) {}
+              try {
+                if (window.MsixaBridge) window.MsixaBridge.postMessage('ready');
+              } catch(_) {}
+            },
+            onError: function(event) {
+              notifyDirect('yt_err_' + event.data);
+            }
+          }
+        });
+      } catch(e) {
+        notifyDirect('init_exception');
+      }
+    }
+
+    // Fallback if IFrame API script fails to load or initialize
+    setTimeout(function() {
+      if (!readyFired) {
+        notifyDirect('api_timeout');
+      }
+    }, 5500);
   </script>
 </body>
 </html>
@@ -206,20 +243,27 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
           if (!s) {
             s = document.createElement('style');
             s.id = 'msixa-cinema-css';
-            s.innerHTML = 'header, #header-bar, ytm-pivot-bar-renderer, ytm-item-section-renderer, #comments, .watch-below-the-player, ytm-engagement-panel, ytm-search-box, .mobile-topbar-header, .ytm-header, ytm-chip-cloud-renderer { display: none !important; } html, body, .player-container, #player, .video-stream { background: #000 !important; width: 100vw !important; height: 100vh !important; } .player-container, #player { position: fixed !important; top: 0 !important; left: 0 !important; z-index: 99999 !important; }';
+            s.innerHTML = 'header, #header-bar, ytm-mobile-topbar-renderer, ytm-pivot-bar-renderer, ytm-item-section-renderer, #comments, ytm-comments-entry-point-header-renderer, .watch-below-the-player, ytm-watch-next-secondary-results-renderer, ytm-engagement-panel-section-list-renderer, ytm-search-box, .mobile-topbar-header, .ytm-header, ytm-chip-cloud-renderer, .related-chips-slot-wrapper, ytm-companion-slot-renderer { display: none !important; } html, body { background: #000 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; width: 100vw !important; height: 100vh !important; } #player-container-id, .player-container { background: #000 !important; position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 99999 !important; display: flex !important; align-items: center !important; justify-content: center !important; }';
             document.head.appendChild(s);
           }
           var v = document.querySelector('video');
           if (v && v.paused) {
             v.play().catch(function() {});
           }
+          [600, 1400, 2400].forEach(function(ms) {
+            setTimeout(function() {
+              var vid = document.querySelector('video');
+              if (vid && vid.paused) { vid.play().catch(function(){}); }
+            }, ms);
+          });
         })();
       ''');
     }
   }
 
   void _switchToDirectPlayback() {
-    if (_isDisposed) return;
+    if (_isDisposed || _hasSwitchedToDirect) return;
+    _fallbackWatchdog?.cancel();
     _hasSwitchedToDirect = true;
     final ytId = widget.youtubeId ?? '';
     if (ytId.isNotEmpty) {
@@ -234,7 +278,22 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
-      ..setUserAgent('Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
+      ..setUserAgent('Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36')
+      ..addJavaScriptChannel(
+        'MsixaBridge',
+        onMessageReceived: (JavaScriptMessage msg) {
+          final m = msg.message;
+          debugPrint('OttPlayerScreen bridge: $m');
+          if (m == 'ready') {
+            _fallbackWatchdog?.cancel();
+            if (mounted && !_isDisposed) {
+              setState(() => _isLoading = false);
+            }
+          } else if (m.startsWith('switch_direct')) {
+            _switchToDirectPlayback();
+          }
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (url) {
@@ -248,7 +307,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
           },
           onWebResourceError: (err) {
             debugPrint('OttPlayerScreen web error: ${err.description}');
-            if (!_isDisposed && ytId.isNotEmpty && !_hasSwitchedToDirect) {
+            if (!_isDisposed && ytId.isNotEmpty && !_hasSwitchedToDirect && (err.isForMainFrame ?? false)) {
               _switchToDirectPlayback();
             }
           },
@@ -261,7 +320,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
       android.setMediaPlaybackRequiresUserGesture(false);
     }
 
-    controller.loadHtmlString(_buildCleanHtml(ytId), baseUrl: 'https://www.youtube.com');
+    controller.loadHtmlString(_buildCleanHtml(ytId), baseUrl: 'https://com.msixa.player');
     _controller = controller;
   }
 
@@ -283,8 +342,9 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
 
   void _stopAndPop() {
     _isDisposed = true;
+    _fallbackWatchdog?.cancel();
     try {
-      _controller.runJavaScript("var v = document.querySelector('video'); if (v) v.pause();");
+      _controller.runJavaScript("try{if(ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo();}catch(_){} var v = document.querySelector('video'); if (v) v.pause();");
       _controller.loadRequest(Uri.parse('about:blank'));
     } catch (_) {}
     SystemChrome.setPreferredOrientations([
@@ -298,8 +358,9 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   @override
   void dispose() {
     _isDisposed = true;
+    _fallbackWatchdog?.cancel();
     try {
-      _controller.runJavaScript("var v = document.querySelector('video'); if (v) v.pause();");
+      _controller.runJavaScript("try{if(ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo();}catch(_){} var v = document.querySelector('video'); if (v) v.pause();");
       _controller.loadRequest(Uri.parse('about:blank'));
     } catch (_) {}
     SystemChrome.setPreferredOrientations([
@@ -367,7 +428,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
                         if (_hasSwitchedToDirect) {
                           _hasSwitchedToDirect = false;
                           setState(() => _isLoading = true);
-                          _controller.loadHtmlString(_buildCleanHtml(widget.youtubeId ?? ''), baseUrl: 'https://www.youtube.com');
+                          _controller.loadHtmlString(_buildCleanHtml(widget.youtubeId ?? ''), baseUrl: 'https://com.msixa.player');
                         } else {
                           _switchToDirectPlayback();
                         }

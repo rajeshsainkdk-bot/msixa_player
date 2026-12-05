@@ -1010,9 +1010,13 @@ void main() {
       expect(movieChannels.length >= 6, isTrue);
 
       final channelIds = movieChannels.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_sony_max_hd'), isTrue);
+      expect(channelIds.contains('live_colors_cineplex_hd'), isTrue);
       expect(channelIds.contains('live_goldmines_action'), isTrue);
       expect(channelIds.contains('live_goldmines_bollywood'), isTrue);
+      expect(channelIds.contains('live_goldmines_movies'), isTrue);
       expect(channelIds.contains('live_zee_classic_hd'), isTrue);
+      expect(channelIds.contains('live_zee_south_flix'), isTrue);
       expect(channelIds.contains('live_b4u_movies_hd'), isTrue);
       expect(channelIds.contains('live_b4u_kadak_hd'), isTrue);
       expect(channelIds.contains('live_dangal_2_hd'), isTrue);
@@ -1032,7 +1036,9 @@ void main() {
 
       final channelIds = serialChannels.map((c) => c['id']).toList();
       expect(channelIds.contains('live_star_plus_hd'), isTrue);
-      expect(channelIds.contains('live_sony_yay_hd'), isTrue);
+      expect(channelIds.contains('live_sony_set_hd'), isTrue);
+      expect(channelIds.contains('live_zb_cartoon_hd'), isTrue);
+      expect(channelIds.contains('live_green_gold_tv'), isTrue);
       expect(channelIds.contains('live_dangal_tv_hd'), isTrue);
       expect(channelIds.contains('live_shemaroo_tv_hd'), isTrue);
       expect(channelIds.contains('live_shemaroo_umang_hd'), isTrue);
@@ -1284,6 +1290,8 @@ void main() {
     test('Entertainment catalog contains verified movie and entertainment channels', () {
       final movies = OpenOttResolverService.verifiedLiveMovieChannels;
       final channelIds = movies.map((c) => c['id']).toList();
+      expect(channelIds.contains('live_sony_max_hd'), isTrue);
+      expect(channelIds.contains('live_colors_cineplex_hd'), isTrue);
       expect(channelIds.contains('live_goldmines_action'), isTrue);
       expect(channelIds.contains('live_goldmines_bollywood'), isTrue);
       expect(channelIds.contains('live_zee_classic_hd'), isTrue);
@@ -1291,7 +1299,8 @@ void main() {
       final entChannels = OpenOttResolverService.verifiedLiveEntertainmentChannels;
       final entIds = entChannels.map((c) => c['id']).toList();
       expect(entIds.contains('live_star_plus_hd'), isTrue);
-      expect(entIds.contains('live_sony_yay_hd'), isTrue);
+      expect(entIds.contains('live_sony_set_hd'), isTrue);
+      expect(entIds.contains('live_zb_cartoon_hd'), isTrue);
     });
 
     test('Live TV channel names are in English with authentic JioTV CDN logos', () {
