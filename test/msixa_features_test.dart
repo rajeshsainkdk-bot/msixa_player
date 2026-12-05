@@ -1360,4 +1360,48 @@ void main() {
       await saver.setEnabled(true);
     });
   });
+
+  group('Group 29: Companion Audio Sync, Muxed Fallback & Entertainment Native Playback Tests', () {
+    test('VideoItem companionAudioUrl clears cleanly when falling back to muxed stream', () {
+      final adaptiveVideo = VideoItem(
+        id: 'yt_fighter',
+        title: 'Fighter HD',
+        displayName: 'Fighter',
+        path: 'https://redirector.googlevideo.com/video.mp4',
+        duration: 360000,
+        size: 0,
+        folder: 'Movies',
+        companionAudioUrl: 'https://redirector.googlevideo.com/audio.m4a',
+        fallbackPath: 'https://redirector.googlevideo.com/muxed.mp4',
+      );
+
+      expect(adaptiveVideo.companionAudioUrl, isNotEmpty);
+      expect(adaptiveVideo.fallbackPath, isNotEmpty);
+
+      final muxedFallback = adaptiveVideo.copyWith(
+        path: adaptiveVideo.fallbackPath,
+        companionAudioUrl: '',
+      );
+      expect(muxedFallback.path, adaptiveVideo.fallbackPath);
+      expect(muxedFallback.companionAudioUrl, isEmpty);
+    });
+
+    test('All viralShortDramas episodes have valid 11-char videoId or HTTP directStreamUrl', () {
+      for (final drama in OpenOttResolverService.viralShortDramas) {
+        expect(drama.episodes, isNotEmpty);
+        for (final ep in drama.episodes) {
+          final hasVideoId = ep.videoId != null && ep.videoId!.trim().length == 11;
+          final hasDirect = ep.directStreamUrl != null && ep.directStreamUrl!.startsWith('http');
+          expect(hasVideoId || hasDirect, isTrue, reason: 'Invalid episode in ${drama.id}');
+        }
+      }
+    });
+
+    test('ShortsService resolveBestHdStream handles empty ID gracefully with non-empty fallback stream', () async {
+      final res = await ShortsService().resolveBestHdStream('', 'Movies');
+      expect(res['videoUrl'], isNotNull);
+      expect(res['videoUrl']!.startsWith('http'), isTrue);
+      expect(res['audioUrl'], '');
+    });
+  });
 }

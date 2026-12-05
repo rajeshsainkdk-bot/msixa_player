@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:video_player/video_player.dart';
+import 'package:just_audio/just_audio.dart' as ja;
 import '../services/shorts_service.dart';
 import '../providers/player_provider.dart';
 import '../services/language_service.dart';
@@ -810,9 +811,112 @@ class _VerticalEpisodeItem extends StatefulWidget {
 
 class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   VideoPlayerController? _videoController;
+  ja.AudioPlayer? _companionAudioPlayer;
+  bool _hasCompanionAudio = false;
+  bool _companionSyncBusy = false;
+  bool _isDisposed = false;
   bool _isInitialized = false;
   bool _isPlaying = true;
   bool _hasError = false;
+
+  Future<void> _disposeControllers() async {
+    _hasCompanionAudio = false;
+    final audio = _companionAudioPlayer;
+    _companionAudioPlayer = null;
+    if (audio != null) {
+      try {
+        await audio.stop();
+      } catch (_) {}
+      try {
+        await audio.dispose();
+      } catch (_) {}
+    }
+    final video = _videoController;
+    _videoController = null;
+    if (video != null) {
+      try {
+        await video.pause();
+      } catch (_) {}
+      try {
+        await video.dispose();
+      } catch (_) {}
+    }
+  }
+
+  Future<bool> _initCompanionAudio(String url) async {
+    try {
+      final player = ja.AudioPlayer(
+        audioLoadConfiguration: const ja.AudioLoadConfiguration(
+          androidLoadControl: ja.AndroidLoadControl(
+            minBufferDuration: Duration(seconds: 5),
+            maxBufferDuration: Duration(seconds: 12),
+            bufferForPlaybackDuration: Duration(milliseconds: 1000),
+            bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 2200),
+            targetBufferBytes: 512 * 1024,
+          ),
+        ),
+      );
+      _companionAudioPlayer = player;
+      await player.setAudioSource(
+        ja.AudioSource.uri(Uri.parse(url), headers: _buildDramaHeaders(url)),
+      );
+      if (_isDisposed || !mounted) {
+        await player.dispose();
+        if (identical(_companionAudioPlayer, player)) _companionAudioPlayer = null;
+        return false;
+      }
+      _hasCompanionAudio = true;
+      return true;
+    } catch (_) {
+      try {
+        await _companionAudioPlayer?.dispose();
+      } catch (_) {}
+      _companionAudioPlayer = null;
+      _hasCompanionAudio = false;
+      return false;
+    }
+  }
+
+  void _attachEpisodeListener() {
+    final controller = _videoController;
+    if (controller == null) return;
+    controller.addListener(() {
+      if (_isDisposed || !mounted || _videoController != controller) return;
+      if (controller.value.hasError) {
+        _handleEpisodePlaybackError();
+        return;
+      }
+      if (_hasCompanionAudio && _companionAudioPlayer != null) {
+        final audio = _companionAudioPlayer!;
+        final vPlaying = controller.value.isPlaying;
+        final vBuffering = controller.value.isBuffering;
+        if ((!vPlaying || vBuffering) && audio.playing) {
+          audio.pause();
+        } else if (vPlaying && !vBuffering && !audio.playing) {
+          final vPos = controller.value.position.inMilliseconds;
+          final aPos = audio.position.inMilliseconds;
+          if ((vPos - aPos).abs() > 450 && !_companionSyncBusy) {
+            _companionSyncBusy = true;
+            audio.seek(Duration(milliseconds: vPos)).whenComplete(() {
+              _companionSyncBusy = false;
+              if (!_isDisposed && mounted && controller.value.isPlaying && !controller.value.isBuffering) {
+                audio.play();
+              }
+            });
+          } else {
+            audio.play();
+          }
+        } else if (vPlaying && !vBuffering && audio.playing && !_companionSyncBusy) {
+          final vPos = controller.value.position.inMilliseconds;
+          final aPos = audio.position.inMilliseconds;
+          if ((vPos - aPos).abs() > 650) {
+            _companionSyncBusy = true;
+            audio.seek(Duration(milliseconds: vPos)).whenComplete(() => _companionSyncBusy = false);
+          }
+        }
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -850,25 +954,33 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
         _hasError = false;
       });
     }
+    await _disposeControllers();
     try {
       String? primaryUrl = widget.episode.directStreamUrl;
       String? secondaryUrl;
+      String? companionAudioUrl;
 
       if (primaryUrl == null || primaryUrl.isEmpty) {
         final vId = widget.episode.videoId;
         if (vId != null && vId.isNotEmpty) {
           final resolved = await ShortsService().resolveBestHdStream(vId, 'Dramas');
           primaryUrl = resolved['videoUrl'];
+          companionAudioUrl = resolved['audioUrl'];
           secondaryUrl = resolved['fallbackUrl'];
         }
       }
 
       final candidates = <String>[
         if (primaryUrl != null && primaryUrl.isNotEmpty && primaryUrl.startsWith('http')) primaryUrl,
-        if (secondaryUrl != null && secondaryUrl.isNotEmpty && secondaryUrl.startsWith('http')) secondaryUrl,
+        if (secondaryUrl != null &&
+            secondaryUrl.isNotEmpty &&
+            secondaryUrl.startsWith('http') &&
+            secondaryUrl != primaryUrl)
+          secondaryUrl,
       ];
 
       bool initialized = false;
+      String? activeUrl;
       for (final url in candidates) {
         try {
           _videoController = VideoPlayerController.networkUrl(
@@ -877,6 +989,7 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
           );
           await _videoController!.initialize();
           initialized = true;
+          activeUrl = url;
           break;
         } catch (_) {
           try {
@@ -886,19 +999,34 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
         }
       }
 
-      if (initialized && mounted) {
+      if (initialized && activeUrl == primaryUrl && companionAudioUrl != null && companionAudioUrl.isNotEmpty) {
+        final audioReady = await _initCompanionAudio(companionAudioUrl);
+        if (audioReady && _videoController != null) {
+          await _videoController!.setVolume(0.0);
+        } else if (secondaryUrl != null && secondaryUrl.isNotEmpty && secondaryUrl != activeUrl) {
+          try {
+            await _videoController?.dispose();
+          } catch (_) {}
+          _videoController = VideoPlayerController.networkUrl(
+            Uri.parse(secondaryUrl),
+            httpHeaders: _buildDramaHeaders(secondaryUrl),
+          );
+          await _videoController!.initialize();
+        }
+      }
+
+      if (initialized && !_isDisposed && mounted && _videoController != null) {
         _videoController!.setLooping(true);
-        _videoController!.addListener(() {
-          if (_videoController != null && _videoController!.value.hasError) {
-            _handleEpisodePlaybackError();
-          }
-        });
+        _attachEpisodeListener();
         setState(() {
           _isInitialized = true;
           _hasError = false;
         });
         if (widget.isCurrentPage) {
-          _videoController!.play();
+          await _videoController!.play();
+          if (_hasCompanionAudio) {
+            _companionAudioPlayer?.play();
+          }
           setState(() => _isPlaying = true);
         }
       } else if (mounted) {
@@ -910,28 +1038,41 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   }
 
   void _handleEpisodePlaybackError() async {
-    if (!mounted || _videoController == null) return;
+    if (_isDisposed || !mounted || _videoController == null) return;
     try {
-      await _videoController?.dispose();
-      _videoController = null;
+      await _disposeControllers();
       final vId = widget.episode.videoId;
       if (vId != null && vId.isNotEmpty) {
         final resolved = await ShortsService().resolveBestHdStream(vId, 'Dramas');
         final retryUrl = resolved['fallbackUrl']?.isNotEmpty == true
             ? resolved['fallbackUrl']!
             : (resolved['videoUrl'] ?? '');
+        final retryAudio = resolved['fallbackUrl']?.isNotEmpty == true
+            ? null
+            : resolved['audioUrl'];
         if (retryUrl.isNotEmpty && retryUrl.startsWith('http')) {
           _videoController = VideoPlayerController.networkUrl(
             Uri.parse(retryUrl),
             httpHeaders: _buildDramaHeaders(retryUrl),
           );
           await _videoController!.initialize();
+          if (retryAudio != null && retryAudio.isNotEmpty) {
+            final ok = await _initCompanionAudio(retryAudio);
+            if (ok) {
+              await _videoController!.setVolume(0.0);
+            }
+          }
           _videoController!.setLooping(true);
+          _attachEpisodeListener();
           await _videoController!.play();
+          if (_hasCompanionAudio) {
+            _companionAudioPlayer?.play();
+          }
           if (mounted) {
             setState(() {
               _hasError = false;
               _isInitialized = true;
+              _isPlaying = true;
             });
           }
           return;
@@ -949,9 +1090,11 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
     if (oldWidget.isCurrentPage != widget.isCurrentPage && _videoController != null && _isInitialized) {
       if (widget.isCurrentPage) {
         _videoController!.play();
+        if (_hasCompanionAudio) _companionAudioPlayer?.play();
         setState(() => _isPlaying = true);
       } else {
         _videoController!.pause();
+        if (_hasCompanionAudio) _companionAudioPlayer?.pause();
         setState(() => _isPlaying = false);
       }
     }
@@ -959,8 +1102,8 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
 
   @override
   void dispose() {
-    _videoController?.pause();
-    _videoController?.dispose();
+    _isDisposed = true;
+    _disposeControllers();
     super.dispose();
   }
 
@@ -968,9 +1111,11 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
     if (_videoController == null || !_isInitialized) return;
     if (_videoController!.value.isPlaying) {
       _videoController!.pause();
+      if (_hasCompanionAudio) _companionAudioPlayer?.pause();
       setState(() => _isPlaying = false);
     } else {
       _videoController!.play();
+      if (_hasCompanionAudio) _companionAudioPlayer?.play();
       setState(() => _isPlaying = true);
     }
   }

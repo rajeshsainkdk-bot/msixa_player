@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:just_audio/just_audio.dart' as ja;
 import '../models/video_item.dart';
 import '../providers/player_provider.dart';
 import '../services/device_video_service.dart';
@@ -214,6 +215,137 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   List<Map<String, dynamic>> _audioTracks = [];
   int _selectedAudioTrackIndex = 0;
   bool _isSyncAudioPlaying = false;
+  ja.AudioPlayer? _companionAudioPlayer;
+  bool _isHttpCompanionAudio = false;
+  bool _companionSyncBusy = false;
+
+  ja.AudioLoadConfiguration _buildCompanionLoadConfig() {
+    return const ja.AudioLoadConfiguration(
+      androidLoadControl: ja.AndroidLoadControl(
+        minBufferDuration: Duration(seconds: 6),
+        maxBufferDuration: Duration(seconds: 15),
+        bufferForPlaybackDuration: Duration(milliseconds: 1200),
+        bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 2500),
+        targetBufferBytes: 512 * 1024,
+      ),
+    );
+  }
+
+  Future<bool> _startCompanionHttpAudio(String url, {int positionMs = 0, double volume = 1.0}) async {
+    await _stopSyncAudio();
+    try {
+      final player = ja.AudioPlayer(audioLoadConfiguration: _buildCompanionLoadConfig());
+      _companionAudioPlayer = player;
+      await player.setAudioSource(
+        ja.AudioSource.uri(Uri.parse(url), headers: _buildStreamHeaders(url)),
+      );
+      if (_isDisposed) {
+        await player.dispose();
+        if (identical(_companionAudioPlayer, player)) _companionAudioPlayer = null;
+        return false;
+      }
+      await player.setVolume(volume.clamp(0.0, 1.0));
+      if (_playbackSpeed != 1.0) {
+        await player.setSpeed(_playbackSpeed.clamp(0.25, 4.0));
+      }
+      if (positionMs > 0) {
+        await player.seek(Duration(milliseconds: positionMs));
+      }
+      _isHttpCompanionAudio = true;
+      _isSyncAudioPlaying = true;
+      return true;
+    } catch (_) {
+      try {
+        await _companionAudioPlayer?.dispose();
+      } catch (_) {}
+      _companionAudioPlayer = null;
+      _isHttpCompanionAudio = false;
+      _isSyncAudioPlaying = false;
+      return false;
+    }
+  }
+
+  void _pauseSyncAudio() {
+    if (!_isSyncAudioPlaying) return;
+    if (_isHttpCompanionAudio) {
+      try {
+        _companionAudioPlayer?.pause();
+      } catch (_) {}
+    } else {
+      try {
+        _channel.invokeMethod('pauseSyncAudio');
+      } catch (_) {}
+    }
+  }
+
+  void _resumeSyncAudio() {
+    if (!_isSyncAudioPlaying) return;
+    if (_isHttpCompanionAudio) {
+      try {
+        final p = _companionAudioPlayer;
+        if (p != null && !p.playing) {
+          p.play();
+        }
+      } catch (_) {}
+    } else {
+      try {
+        _channel.invokeMethod('resumeSyncAudio');
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _seekSyncAudio(int positionMs) async {
+    if (!_isSyncAudioPlaying) return;
+    if (_isHttpCompanionAudio) {
+      try {
+        await _companionAudioPlayer?.seek(Duration(milliseconds: positionMs));
+      } catch (_) {}
+    } else {
+      try {
+        await _channel.invokeMethod('seekSyncAudio', {'positionMs': positionMs});
+      } catch (_) {}
+    }
+  }
+
+  void _setSyncAudioVolume(double vol) {
+    if (!_isSyncAudioPlaying) return;
+    if (_isHttpCompanionAudio) {
+      try {
+        _companionAudioPlayer?.setVolume(vol.clamp(0.0, 1.0));
+      } catch (_) {}
+    } else {
+      try {
+        _channel.invokeMethod('setSyncAudioVolume', {'volume': vol});
+      } catch (_) {}
+    }
+  }
+
+  void _setSyncAudioSpeed(double speed) {
+    if (!_isSyncAudioPlaying || !_isHttpCompanionAudio) return;
+    try {
+      _companionAudioPlayer?.setSpeed(speed.clamp(0.25, 4.0));
+    } catch (_) {}
+  }
+
+  Future<void> _stopSyncAudio() async {
+    if (_isHttpCompanionAudio || _companionAudioPlayer != null) {
+      final player = _companionAudioPlayer;
+      _companionAudioPlayer = null;
+      _isHttpCompanionAudio = false;
+      if (player != null) {
+        try {
+          await player.stop();
+        } catch (_) {}
+        try {
+          await player.dispose();
+        } catch (_) {}
+      }
+    }
+    try {
+      await _channel.invokeMethod('stopSyncAudio');
+    } catch (_) {}
+    _isSyncAudioPlaying = false;
+  }
 
   /// Effective duration fallback: prefers ExoPlayer duration; falls back to MediaStore/metadata duration
   Duration get _effectiveDuration {
@@ -728,12 +860,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   Future<void> _initializeVideo() async {
     try {
-      if (_isSyncAudioPlaying) {
-        try {
-          await _channel.invokeMethod('stopSyncAudio');
-        } catch (_) {}
-        _isSyncAudioPlaying = false;
-      }
+      await _stopSyncAudio();
 
       setState(() {
         _isInitialized = false;
@@ -790,7 +917,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               httpHeaders: _buildStreamHeaders(url),
             );
             await _controller.initialize();
-            _currentVideo = _currentVideo.copyWith(path: url);
+            _currentVideo = _currentVideo.copyWith(
+              path: url,
+              companionAudioUrl: url == _currentVideo.path ? _currentVideo.companionAudioUrl : '',
+            );
             initialized = true;
             break;
           } catch (_) {
@@ -886,28 +1016,44 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       // Start companion HD audio track if playing a 1080p DASH video-only stream
       if (_currentVideo.companionAudioUrl != null && _currentVideo.companionAudioUrl!.isNotEmpty) {
-        try {
-          final ok = await _channel.invokeMethod<bool>('playSyncAudio', {
-            'path': _currentVideo.companionAudioUrl!,
-            'positionMs': 0,
-            'volume': _isMuted ? 0.0 : _volume,
-          });
-          if (ok == true) {
-            _isSyncAudioPlaying = true;
-            await _controller.setVolume(0.0);
-          }
-        } catch (_) {
-          // If 1080p companion audio fails, fallback seamlessly to muxed HD stream
-          if (_currentVideo.fallbackPath != null && _currentVideo.fallbackPath!.isNotEmpty) {
+        final audioUrl = _currentVideo.companionAudioUrl!;
+        final double targetVol = _isMuted ? 0.0 : _volume;
+        bool ok = false;
+        if (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) {
+          ok = await _startCompanionHttpAudio(audioUrl, positionMs: 0, volume: targetVol);
+        } else {
+          try {
+            final nativeOk = await _channel.invokeMethod<bool>('playSyncAudio', {
+              'path': audioUrl,
+              'positionMs': 0,
+              'volume': targetVol,
+            });
+            ok = nativeOk == true;
+            if (ok) {
+              _isHttpCompanionAudio = false;
+              _isSyncAudioPlaying = true;
+            }
+          } catch (_) {}
+        }
+        if (ok) {
+          await _controller.setVolume(0.0);
+        } else {
+          // If companion audio fails, fallback seamlessly to muxed HD stream if available
+          if (_currentVideo.fallbackPath != null &&
+              _currentVideo.fallbackPath!.isNotEmpty &&
+              _currentVideo.fallbackPath != _currentVideo.path) {
             try {
               await _controller.dispose();
             } catch (_) {}
             _currentVideo = _currentVideo.copyWith(path: _currentVideo.fallbackPath, companionAudioUrl: '');
-            _controller = VideoPlayerController.networkUrl(Uri.parse(_currentVideo.path));
+            _controller = VideoPlayerController.networkUrl(
+              Uri.parse(_currentVideo.path),
+              httpHeaders: _buildStreamHeaders(_currentVideo.path),
+            );
             await _controller.initialize();
             _controller.addListener(_videoListener);
-            await _controller.setVolume(_isMuted ? 0.0 : _volume);
           }
+          await _controller.setVolume(targetVol);
         }
       } else {
         await _controller.setVolume(_isMuted ? 0.0 : _volume);
@@ -916,6 +1062,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       await _controller.setPlaybackSpeed(_playbackSpeed);
       await _controller.setLooping(_repeatMode == 'one');
       await _controller.play();
+      _resumeSyncAudio();
 
       // Load native audio tracks and dual-audio channels (local device files only)
       if (!_currentVideo.path.startsWith('http')) {
@@ -929,11 +1076,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         final totalMs = _effectiveDuration.inMilliseconds;
         if (savedMs > 5000 && (totalMs == 0 || savedMs < totalMs - 8000)) {
           await _controller.seekTo(Duration(milliseconds: savedMs));
-          if (_isSyncAudioPlaying) {
-            try {
-              await _channel.invokeMethod('seekSyncAudio', {'positionMs': savedMs});
-            } catch (_) {}
-          }
+          await _seekSyncAudio(savedMs);
           _showPillHud('Resumed from ${_formatDuration(Duration(milliseconds: savedMs))}', icon: Icons.history_rounded);
         }
       } catch (_) {}
@@ -1049,14 +1192,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
       if (fallbackUrl != null) {
         try {
+          await _stopSyncAudio();
           _controller = VideoPlayerController.networkUrl(
             Uri.parse(fallbackUrl),
             httpHeaders: _buildStreamHeaders(fallbackUrl),
           );
           await _controller.initialize();
           _controller.addListener(_videoListener);
+          await _controller.setVolume(_isMuted ? 0.0 : _volume);
           await _controller.play();
-          _currentVideo = _currentVideo.copyWith(path: fallbackUrl);
+          _currentVideo = _currentVideo.copyWith(path: fallbackUrl, companionAudioUrl: '');
           if (mounted) {
             setState(() {
               _hasError = false;
@@ -1119,10 +1264,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
     }
 
+    // 0. Keep HTTP companion audio tightly synchronized with video playback & buffering
+    if (_isSyncAudioPlaying && _isHttpCompanionAudio && _companionAudioPlayer != null) {
+      final p = _companionAudioPlayer!;
+      final vPlaying = _controller.value.isPlaying;
+      final vBuffering = _controller.value.isBuffering;
+      if ((!vPlaying || vBuffering) && p.playing) {
+        p.pause();
+      } else if (vPlaying && !vBuffering && !p.playing && !_isSeekingGesture && !_isScrubbing) {
+        final vPos = _controller.value.position.inMilliseconds;
+        final aPos = p.position.inMilliseconds;
+        if ((vPos - aPos).abs() > 450 && !_companionSyncBusy) {
+          _companionSyncBusy = true;
+          p.seek(Duration(milliseconds: vPos)).whenComplete(() {
+            _companionSyncBusy = false;
+            if (mounted && _controller.value.isPlaying && !_controller.value.isBuffering) {
+              p.play();
+            }
+          });
+        } else {
+          p.play();
+        }
+      } else if (vPlaying && !vBuffering && p.playing && !_companionSyncBusy && !_isSeekingGesture && !_isScrubbing) {
+        final vPos = _controller.value.position.inMilliseconds;
+        final aPos = p.position.inMilliseconds;
+        if ((vPos - aPos).abs() > 650) {
+          _companionSyncBusy = true;
+          p.seek(Duration(milliseconds: vPos)).whenComplete(() => _companionSyncBusy = false);
+        }
+      }
+    }
+
     // 1. A-B Repeat Loop (MX-G06-003)
     if (_abRepeatA != null && _abRepeatB != null && _controller.value.isPlaying) {
       if (_controller.value.position >= _abRepeatB!) {
         _controller.seekTo(_abRepeatA!);
+        _seekSyncAudio(_abRepeatA!.inMilliseconds);
       }
     }
 
@@ -1135,7 +1312,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           _playNextVideo();
         } else if (_repeatMode == 'one') {
           _controller.seekTo(Duration.zero);
+          _seekSyncAudio(0);
           _controller.play();
+          _resumeSyncAudio();
         }
       }
     }
@@ -1176,18 +1355,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (!_isInitialized || _isScreenLocked) return;
     if (_controller.value.isPlaying) {
       _controller.pause();
-      if (_isSyncAudioPlaying) {
-        try {
-          _channel.invokeMethod('pauseSyncAudio');
-        } catch (_) {}
-      }
+      _pauseSyncAudio();
     } else {
       _controller.play();
-      if (_isSyncAudioPlaying) {
-        try {
-          _channel.invokeMethod('resumeSyncAudio');
-        } catch (_) {}
-      }
+      _resumeSyncAudio();
     }
     _resetControlsTimer();
   }
@@ -1203,11 +1374,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // If played more than 3 seconds, restart video
     if (_controller.value.position.inSeconds > 3) {
       _controller.seekTo(Duration.zero);
-      if (_isSyncAudioPlaying) {
-        try {
-          _channel.invokeMethod('seekSyncAudio', {'positionMs': 0});
-        } catch (_) {}
-      }
+      _seekSyncAudio(0);
       return;
     }
     final prevIdx = (_currentIndex - 1 + _videoList.length) % _videoList.length;
@@ -1216,12 +1383,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   Future<void> _switchVideo(VideoItem targetVideo, int index) async {
     await _saveResumePosition();
-    if (_isSyncAudioPlaying) {
-      try {
-        await _channel.invokeMethod('stopSyncAudio');
-      } catch (_) {}
-      _isSyncAudioPlaying = false;
-    }
+    await _stopSyncAudio();
     _controller.removeListener(_videoListener);
     await _controller.dispose();
     setState(() {
@@ -1747,10 +1909,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       } else {
         _decoderMode = 'HW';
         if (_isSyncAudioPlaying) {
-          try {
-            _channel.invokeMethod('stopSyncAudio');
-          } catch (_) {}
-          _isSyncAudioPlaying = false;
+          _stopSyncAudio();
           _controller.setVolume(_isMuted ? 0.0 : _volume);
         }
       }
@@ -1791,11 +1950,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       _accumulatedSeekSeconds = 0;
 
       await _controller.seekTo(Duration(milliseconds: targetMs));
-      if (_isSyncAudioPlaying) {
-        try {
-          await _channel.invokeMethod('seekSyncAudio', {'positionMs': targetMs});
-        } catch (_) {}
-      }
+      await _seekSyncAudio(targetMs);
     });
 
     _resetControlsTimer();
@@ -1835,7 +1990,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _toggleMute() {
     setState(() {
       _isMuted = !_isMuted;
-      _controller.setVolume(_isMuted ? 0.0 : _volume);
+      if (_isSyncAudioPlaying) {
+        _setSyncAudioVolume(_isMuted ? 0.0 : _volume);
+      } else {
+        _controller.setVolume(_isMuted ? 0.0 : _volume);
+      }
     });
     _showToast(_isMuted ? 'Muted' : 'Unmuted (${(_volume * 100).toInt()}%)');
   }
@@ -2198,11 +2357,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                           await _startSwAudioSyncFallback();
                                         }
                                       } else {
-                                        try {
-                                          await _channel.invokeMethod('stopSyncAudio');
-                                        } catch (_) {}
+                                        await _stopSyncAudio();
                                         await _controller.setVolume(_isMuted ? 0.0 : _volume);
-                                        _isSyncAudioPlaying = false;
                                       }
                                       setAudioState(() {});
                                       setState(() {});
@@ -2790,6 +2946,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   _sleepTimer = Timer(Duration(minutes: minutes), () {
                     if (mounted && _controller.value.isPlaying) {
                       _controller.pause();
+                      _pauseSyncAudio();
                       _showPillHud('Sleep Timer ended: Playback stopped', icon: Icons.timer_off_rounded);
                     }
                     _sleepTimer = null;
@@ -2901,6 +3058,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _wasPlayingBeforeSeekGesture = _controller.value.isPlaying;
         if (_wasPlayingBeforeSeekGesture) {
           _controller.pause();
+          _pauseSyncAudio();
         }
       } else {
         if (_initialFocalPoint.dx < screenSize.width * 0.5) {
@@ -2926,7 +3084,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       final delta = -details.focalPointDelta.dy / (screenSize.height * 0.55);
       _volume = (_volume + delta).clamp(0.0, 1.0);
       if (_isSyncAudioPlaying) {
-        _channel.invokeMethod('setSyncAudioVolume', {'volume': _isMuted ? 0.0 : _volume});
+        _setSyncAudioVolume(_isMuted ? 0.0 : _volume);
       } else {
         _controller.setVolume(_isMuted ? 0.0 : _volume);
       }
@@ -2952,17 +3110,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<void> _handleScaleEnd(ScaleEndDetails details) async {
     if (_isSeekingGesture) {
       await _controller.seekTo(_seekTarget);
-      if (_isSyncAudioPlaying) {
-        try {
-          await _channel.invokeMethod('seekSyncAudio', {'positionMs': _seekTarget.inMilliseconds});
-        } catch (_) {}
-      }
+      await _seekSyncAudio(_seekTarget.inMilliseconds);
       setState(() {
         _isSeekingGesture = false;
         _showSeekHud = false;
       });
       if (_wasPlayingBeforeSeekGesture && mounted) {
         await _controller.play();
+        _resumeSyncAudio();
       }
     }
 
@@ -3595,10 +3750,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           }
         } else {
           if (_isSyncAudioPlaying) {
-            try {
-              await _channel.invokeMethod('stopSyncAudio');
-            } catch (_) {}
-            _isSyncAudioPlaying = false;
+            await _stopSyncAudio();
             await _controller.setVolume(_isMuted ? 0.0 : _volume);
           }
         }
@@ -3661,10 +3813,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _setWakeLock(false);
 
     // Stop and release companion sync audio immediately
-    try {
-      _channel.invokeMethod('stopSyncAudio');
-    } catch (_) {}
-    _isSyncAudioPlaying = false;
+    _stopSyncAudio();
 
     // Immediately pause and dispose video controller to prevent any background audio
     try {
@@ -3706,9 +3855,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         try {
           _controller.pause();
         } catch (_) {}
-        try {
-          _channel.invokeMethod('stopSyncAudio');
-        } catch (_) {}
+        _stopSyncAudio();
         try {
           _channel.invokeMethod('setScreenBrightness', {'brightness': -1.0});
         } catch (_) {}
@@ -4087,6 +4234,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         onChanged: (val) {
                           setState(() => _playbackSpeed = val);
                           _controller.setPlaybackSpeed(val);
+                          _setSyncAudioSpeed(val);
                         },
                       ),
                     ),
@@ -4500,11 +4648,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                         },
                                         onChangeEnd: (val) async {
                                           await _controller.seekTo(Duration(milliseconds: val.toInt()));
-                                          if (_isSyncAudioPlaying) {
-                                            try {
-                                              await _channel.invokeMethod('seekSyncAudio', {'positionMs': val.toInt()});
-                                            } catch (_) {}
-                                          }
+                                          await _seekSyncAudio(val.toInt());
                                           setState(() => _isScrubbing = false);
                                           _startControlsTimer();
                                         },
