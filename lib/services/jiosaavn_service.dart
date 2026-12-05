@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
 import '../models/album.dart';
+import 'data_saver_service.dart';
 
 /// JioSaavn Online Music Streaming Service for Msixa Player
 /// Features:
@@ -32,13 +33,9 @@ class JioSaavnService {
         .trim();
   }
 
-  /// Upgrade Saavn CDN artwork URL to high-resolution 500x500
+  /// Optimize Saavn CDN artwork URL based on Data Saver setting (150x150 vs 500x500)
   static String _upgradeArtwork(String? url) {
-    if (url == null || url.isEmpty) return '';
-    return url
-        .replaceAll('50x50', '500x500')
-        .replaceAll('150x150', '500x500')
-        .trim();
+    return DataSaverService().optimizeSaavnArtworkUrl(url);
   }
 
   /// Decrypt a single encrypted media URL using native Android DES Cipher
@@ -111,9 +108,10 @@ class JioSaavnService {
       final album = _cleanHtml(moreInfo['album']?.toString() ?? defaultAlbum);
       final durationSec = int.tryParse(moreInfo['duration']?.toString() ?? '240') ?? 240;
       final coverUrl = _upgradeArtwork(item['image']?.toString());
-      final streamUrl = i < decryptedLinks.length && decryptedLinks[i].isNotEmpty
+      final rawStreamUrl = i < decryptedLinks.length && decryptedLinks[i].isNotEmpty
           ? decryptedLinks[i]
           : (moreInfo['vlink']?.toString() ?? '');
+      final streamUrl = DataSaverService().optimizeSaavnAudioUrl(rawStreamUrl);
 
       if (streamUrl.isEmpty) continue;
 
@@ -129,7 +127,7 @@ class JioSaavnService {
         coverUrl: coverUrl,
         genre: genre,
         subCategory: subCategory,
-        source: 'Ultra HD 320kbps',
+        source: DataSaverService().isEnabled ? 'Data Saver 96k' : 'HD 160k',
         isFavorite: false,
         status: 'approved',
       ));
@@ -600,10 +598,14 @@ class JioSaavnService {
         break;
     }
 
+    final bool compactFetch = limit <= 60;
+    final selectedQueries = compactFetch ? queries.take(3).toList() : queries;
     final List<Future<List<Song>>> futures = [];
-    for (final q in queries) {
-      futures.add(searchSongs(q, limit: 40, page: 1));
-      futures.add(searchSongs(q, limit: 40, page: 2));
+    for (final q in selectedQueries) {
+      futures.add(searchSongs(q, limit: compactFetch ? 25 : 40, page: 1));
+      if (!compactFetch) {
+        futures.add(searchSongs(q, limit: 40, page: 2));
+      }
     }
     final results = await Future.wait(futures);
 
@@ -620,9 +622,9 @@ class JioSaavnService {
       }
     }
 
-    // Safety guarantee: If under 200, fetch page 3 for top queries to ensure 200+ tracks
-    if (combined.length < 200) {
-      final extraFutures = queries.take(4).map((q) => searchSongs(q, limit: 40, page: 3)).toList();
+    // Safety guarantee: If genre view needs >60 tracks and under 200, fetch page 3
+    if (!compactFetch && combined.length < 200) {
+      final extraFutures = selectedQueries.take(4).map((q) => searchSongs(q, limit: 40, page: 3)).toList();
       final extraResults = await Future.wait(extraFutures);
       for (final list in extraResults) {
         for (final s in list) {

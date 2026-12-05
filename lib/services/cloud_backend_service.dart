@@ -1025,12 +1025,20 @@ class CloudBackendService extends ChangeNotifier {
   }
 
   bool _isSyncing = false;
+  DateTime? _lastCloudSyncTime;
 
   /// Public Sync Method: Reloads shared data across both User & Admin apps
+  /// Enforces a 5-minute network cooldown unless [force] is true to prevent mobile data drain.
   Future<void> syncSharedData({bool force = false, bool forceNotify = false}) async {
     if (_isSyncing && !force) return;
+    if (!force &&
+        _lastCloudSyncTime != null &&
+        DateTime.now().difference(_lastCloudSyncTime!).inMinutes < 5) {
+      return;
+    }
     _isSyncing = true;
     try {
+      _lastCloudSyncTime = DateTime.now();
       final usersChanged = await _loadSharedUsers();
       final songsChanged = await _loadSharedSongs();
       final playlistsChanged = await _loadSharedPlaylists();
@@ -1761,7 +1769,7 @@ class CloudBackendService extends ChangeNotifier {
 
   void _debounceR2PlayCountSync() {
     _r2PlaySyncDebounce?.cancel();
-    _r2PlaySyncDebounce = Timer(const Duration(seconds: 15), () async {
+    _r2PlaySyncDebounce = Timer(const Duration(minutes: 3), () async {
       try {
         final r2 = R2StorageService();
         if (r2.isConfigured) {

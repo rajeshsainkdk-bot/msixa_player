@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 import '../models/short_video_item.dart';
+import 'data_saver_service.dart';
 import 'shorts_service.dart';
 
 /// Official Player Lifecycle State Model
@@ -277,37 +278,23 @@ class ShortsPlayerController extends ChangeNotifier {
       } catch (_) {}
     }
 
-    // 3. Pre-warm NEXT 2 videos (+1, +2) for INSTANT zero-buffering playback on swipe
+    // 3. Only pre-warm +1 controller when Data Saver is OFF; in Data Saver mode pre-resolve metadata URL only
     final nextIndex1 = newIndex + 1;
-    if (nextIndex1 < items.length) {
-      getOrCreateController(
-        index: nextIndex1,
-        item: items[nextIndex1],
-        autoPlay: false,
-      );
-    }
-    final nextIndex2 = newIndex + 2;
-    if (nextIndex2 < items.length) {
-      getOrCreateController(
-        index: nextIndex2,
-        item: items[nextIndex2],
-        autoPlay: false,
-      );
-    }
-
-    // 4. Background Stream URL Pre-resolution for upcoming items
-    final prewarmIds = <String>[];
-    for (int i = 1; i <= 3; i++) {
-      final idx = newIndex + i;
-      if (idx < items.length) {
-        prewarmIds.add(items[idx].id);
+    if (DataSaverService().isEnabled) {
+      if (nextIndex1 < items.length) {
+        _shortsService.prewarmStreamUrls([items[nextIndex1].id]);
+      }
+    } else {
+      if (nextIndex1 < items.length) {
+        getOrCreateController(
+          index: nextIndex1,
+          item: items[nextIndex1],
+          autoPlay: false,
+        );
       }
     }
-    if (prewarmIds.isNotEmpty) {
-      _shortsService.prewarmStreamUrls(prewarmIds);
-    }
 
-    // 5. Memory Cleanup: Keep window [newIndex - 1, newIndex, newIndex + 1, newIndex + 2]
+    // 4. Memory & Data Cleanup: Keep compact window [newIndex - 1, newIndex, newIndex + 1]
     _cleanupDistantControllers(newIndex);
 
     notifyListeners();
@@ -315,7 +302,7 @@ class ShortsPlayerController extends ChangeNotifier {
 
   /// Disposes controllers out of the sliding window to prevent hardware decoder exhaustion
   void _cleanupDistantControllers(int centerIndex) {
-    final keysToRemove = _controllers.keys.where((k) => (k - centerIndex).abs() > 2).toList();
+    final keysToRemove = _controllers.keys.where((k) => (k - centerIndex).abs() > 1).toList();
     for (final k in keysToRemove) {
       try {
         _controllers[k]?.dispose();

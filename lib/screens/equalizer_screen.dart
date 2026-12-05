@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/equalizer_preset.dart';
 import '../providers/player_provider.dart';
+import '../services/data_saver_service.dart';
 import '../services/language_service.dart';
 import '../widgets/mini_player.dart';
 import '../theme/app_colors.dart';
@@ -194,12 +195,28 @@ class EqualizerScreen extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.high_quality_rounded, color: AppColors.accentCyan),
-                        title: const Text('Stream Bitrate', style: TextStyle(color: AppColors.textPrimary)),
-                        subtitle: const Text('High Quality 320 kbps MP3 Stream', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                        trailing: const Icon(Icons.check_circle_rounded, color: AppColors.accentEmerald, size: 20),
+                      ListenableBuilder(
+                        listenable: DataSaverService(),
+                        builder: (context, _) {
+                          final saver = DataSaverService();
+                          return SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            secondary: Icon(
+                              saver.isEnabled ? Icons.data_saver_on_rounded : Icons.high_quality_rounded,
+                              color: saver.isEnabled ? AppColors.accentEmerald : AppColors.accentCyan,
+                            ),
+                            title: const Text('Data Saver & Stream Bitrate', style: TextStyle(color: AppColors.textPrimary)),
+                            subtitle: Text(
+                              saver.isEnabled
+                                  ? 'Data Saver ON • 96 kbps AAC Audio / 480p Video (Saves ~70% data)'
+                                  : 'HD Quality • 160 kbps AAC Audio / 720p Video',
+                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                            ),
+                            value: saver.isEnabled,
+                            activeColor: AppColors.accentEmerald,
+                            onChanged: (v) => saver.setEnabled(v),
+                          );
+                        },
                       ),
                       const Divider(color: Color(0x1AFFFFFF)),
                       ListTile(

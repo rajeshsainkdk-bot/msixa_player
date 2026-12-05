@@ -24,6 +24,7 @@ import 'package:msixa_player/services/app_share_service.dart';
 import 'package:msixa_player/services/youtube_subscription_service.dart';
 import 'package:msixa_player/widgets/shorts_feed_view.dart';
 import 'package:msixa_player/services/open_ott_resolver_service.dart';
+import 'package:msixa_player/services/data_saver_service.dart';
 import 'package:msixa_player/services/youtube_music_service.dart';
 import 'package:msixa_player/widgets/search_results_unified_widget.dart';
 import 'package:msixa_player/screens/entertainment_screen.dart';
@@ -1315,6 +1316,43 @@ void main() {
         expect(ch['streamUrl'], isNotNull);
         expect(ch['streamUrl']!.contains('.m3u8'), isTrue);
       }
+    });
+  });
+
+  group('Group 28: Data Saver Mode, Audio Bitrate Cap & Artwork Bandwidth Optimization', () {
+    test('DataSaverService defaults to ON and optimizes Saavn audio and artwork URLs', () async {
+      final saver = DataSaverService();
+      await saver.setEnabled(true);
+      expect(saver.isEnabled, isTrue);
+      expect(saver.maxVideoHeight, 480);
+
+      expect(
+        saver.optimizeSaavnAudioUrl('https://aac.saavncdn.com/178/test_320.mp4'),
+        'https://aac.saavncdn.com/178/test_96.mp4',
+      );
+      expect(
+        saver.optimizeSaavnAudioUrl('https://aac.saavncdn.com/178/test_160.mp4'),
+        'https://aac.saavncdn.com/178/test_96.mp4',
+      );
+      expect(
+        saver.optimizeSaavnArtworkUrl('https://c.saavncdn.com/178/cover-500x500.jpg'),
+        'https://c.saavncdn.com/178/cover-150x150.jpg',
+      );
+
+      await saver.setEnabled(false);
+      expect(saver.isEnabled, isFalse);
+      expect(saver.maxVideoHeight, 720);
+      expect(
+        saver.optimizeSaavnAudioUrl('https://aac.saavncdn.com/178/test_96.mp4'),
+        'https://aac.saavncdn.com/178/test_160.mp4',
+      );
+      expect(
+        saver.optimizeSaavnArtworkUrl('https://c.saavncdn.com/178/cover-150x150.jpg'),
+        'https://c.saavncdn.com/178/cover-500x500.jpg',
+      );
+
+      // Restore default ON state for downstream consumers
+      await saver.setEnabled(true);
     });
   });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/song.dart';
+import 'data_saver_service.dart';
 import 'jiosaavn_service.dart';
 
 /// Online Music Search & Instant MP3 Audio Stream Service for Msixa Player.
@@ -85,7 +86,9 @@ class YouTubeMusicService {
           album: 'Studio HD Audio',
           duration: durSec > 0 ? durSec : 210,
           streamUrl: cachedStream,
-          coverUrl: v.thumbnails.highResUrl,
+          coverUrl: DataSaverService().isEnabled
+              ? v.thumbnails.mediumResUrl
+              : v.thumbnails.highResUrl,
           genre: clean,
           subCategory: 'HD Audio',
           source: 'online',
@@ -94,18 +97,7 @@ class YouTubeMusicService {
         ));
       }
 
-      // Pre-warm audio streams for top 4 tracks in background for 0ms instant playback on tap
-      for (int i = 0; i < tracks.length && i < 4; i++) {
-        final rawVid = tracks[i].id.replaceFirst('yt_', '');
-        if (!_audioUrlCache.containsKey(rawVid)) {
-          resolveAudioStreamUrl(
-            rawVid,
-            title: tracks[i].title,
-            artist: tracks[i].artist,
-          ).catchError((_) => null);
-        }
-      }
-
+      // Skip eager background stream resolution when Data Saver is active; streams resolve on-demand on tap.
       return tracks;
     } catch (e) {
       debugPrint('YouTubeMusicService searchSongs error: $e');
@@ -173,8 +165,9 @@ class YouTubeMusicService {
               orElse: () => saavnResults.first,
             );
             if (bestMatch.streamUrl.isNotEmpty && bestMatch.streamUrl.startsWith('http')) {
-              if (videoId.isNotEmpty) _audioUrlCache[videoId] = bestMatch.streamUrl;
-              return bestMatch.streamUrl;
+              final optimized = DataSaverService().optimizeSaavnAudioUrl(bestMatch.streamUrl);
+              if (videoId.isNotEmpty) _audioUrlCache[videoId] = optimized;
+              return optimized;
             }
           }
         }
@@ -192,38 +185,50 @@ class YouTubeMusicService {
             .timeout(const Duration(milliseconds: 8000));
 
         final audioStreams = manifest.audioOnly.toList();
+        final dataSaverOn = DataSaverService().isEnabled;
 
-        // 1. First priority: Audio-only MP4/AAC stream (itag 140 / m4a)
+        // 1. First priority: Audio-only MP4/AAC stream (itag 139 48kbps / itag 140 128kbps m4a)
         final mp4Audio = audioStreams.where((s) =>
             s.codec.mimeType.contains('mp4') ||
             s.container.name.toLowerCase().contains('mp4') ||
-            s.tag == 140).toList();
+            s.tag == 140 ||
+            s.tag == 139).toList();
         if (mp4Audio.isNotEmpty) {
-          mp4Audio.sort((a, b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
-          final url = mp4Audio.first.url.toString();
+          mp4Audio.sort((a, b) => dataSaverOn
+              ? a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond)
+              : b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
+          final chosen = dataSaverOn
+              ? mp4Audio.first
+              : mp4Audio.firstWhere(
+                  (s) => s.bitrate.kiloBitsPerSecond <= 165,
+                  orElse: () => mp4Audio.first,
+                );
+          final url = chosen.url.toString();
           if (url.isNotEmpty) {
             _audioUrlCache[videoId] = url;
             return url;
           }
         }
 
-        // 2. Second priority: Muxed 360p MP4 stream (itag 18).
-        // Contains standard AAC audio stream decoded natively in hardware by ExoPlayer with loud clear voice!
+        // 2. Second priority: Audio-only stream (WebM/Opus etc.) BEFORE falling back to video!
+        // Downloading video frames for an audio player wastes 5x-10x mobile data.
+        if (audioStreams.isNotEmpty) {
+          audioStreams.sort((a, b) => dataSaverOn
+              ? a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond)
+              : b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
+          final url = audioStreams.first.url.toString();
+          if (url.isNotEmpty) {
+            _audioUrlCache[videoId] = url;
+            return url;
+          }
+        }
+
+        // 3. Last resort only if ZERO audioOnly streams exist: Lowest bitrate Muxed MP4
         final muxedMp4 = manifest.muxed.where((s) =>
             s.container.name.toLowerCase().contains('mp4')).toList();
         if (muxedMp4.isNotEmpty) {
           muxedMp4.sort((a, b) => a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond));
           final url = muxedMp4.first.url.toString();
-          if (url.isNotEmpty) {
-            _audioUrlCache[videoId] = url;
-            return url;
-          }
-        }
-
-        // 3. Third priority: Highest bitrate audioOnly stream
-        if (audioStreams.isNotEmpty) {
-          audioStreams.sort((a, b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
-          final url = audioStreams.first.url.toString();
           if (url.isNotEmpty) {
             _audioUrlCache[videoId] = url;
             return url;
@@ -249,6 +254,13 @@ class YouTubeMusicService {
               final data = jsonDecode(resp.body);
               final audioStreams = data['audioStreams'] as List<dynamic>?;
               if (audioStreams != null && audioStreams.isNotEmpty) {
+                if (DataSaverService().isEnabled) {
+                  audioStreams.sort((a, b) {
+                    final brA = (a['bitrate'] as num?)?.toInt() ?? 999999;
+                    final brB = (b['bitrate'] as num?)?.toInt() ?? 999999;
+                    return brA.compareTo(brB);
+                  });
+                }
                 // Prioritize m4a / aac streams
                 final m4a = audioStreams.firstWhere(
                   (s) => (s['mimeType']?.toString().contains('mp4') == true || s['format']?.toString().toLowerCase() == 'm4a') &&

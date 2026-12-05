@@ -195,6 +195,8 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
                                 ? CachedNetworkImage(
                                     imageUrl: album.coverUrl,
                                     fit: BoxFit.cover,
+                                    memCacheWidth: 250,
+                                    maxWidthDiskCache: 320,
                                     placeholder: (_, __) => Container(color: const Color(0xFF131A2A)),
                                     errorWidget: (_, __, ___) => _albumFallbackBox(),
                                   )
@@ -286,6 +288,8 @@ class _SearchResultsUnifiedWidgetState extends State<SearchResultsUnifiedWidget>
                             CachedNetworkImage(
                               imageUrl: song.coverUrl,
                               fit: BoxFit.cover,
+                              memCacheWidth: 160,
+                              maxWidthDiskCache: 200,
                               placeholder: (_, __) => Container(color: const Color(0xFF141C2E)),
                               errorWidget: (_, __, ___) => _songFallbackCover(),
                             )

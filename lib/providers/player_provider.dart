@@ -14,6 +14,7 @@ import '../services/storage_service.dart';
 import '../services/device_audio_service.dart';
 import '../services/cloud_backend_service.dart';
 import '../services/ai_music_service.dart';
+import '../services/data_saver_service.dart';
 import '../services/song_artwork_resolver.dart';
 import '../services/jiosaavn_service.dart';
 import '../services/youtube_music_service.dart';
@@ -173,8 +174,8 @@ class PlayerProvider extends ChangeNotifier {
     // Realtime synchronization: listen to CloudBackendService so admin additions & deletions update user player immediately
     CloudBackendService().addListener(_onBackendCatalogUpdated);
 
-    // Periodic cloud poll every 30 seconds so User app detects song updates without hammering battery/radio
-    _cloudSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    // Periodic cloud poll every 15 minutes so User app detects song updates without draining mobile data
+    _cloudSyncTimer = Timer.periodic(const Duration(minutes: 15), (_) {
       CloudBackendService().syncSharedData();
     });
   }
@@ -414,8 +415,9 @@ class PlayerProvider extends ChangeNotifier {
       if (url == null || url.isEmpty) {
         return;
       }
-      resolvedSong = song.copyWith(streamUrl: url);
-      _ytMusicService.cacheAudioUrl(song.id, url);
+      final optimizedUrl = DataSaverService().optimizeSaavnAudioUrl(url);
+      resolvedSong = song.copyWith(streamUrl: optimizedUrl);
+      _ytMusicService.cacheAudioUrl(song.id, optimizedUrl);
 
       // Pre-populate resolved stream in search results for 0ms subsequent taps
       for (int i = 0; i < _youtubeSearchResults.length; i++) {
@@ -463,12 +465,12 @@ class PlayerProvider extends ChangeNotifier {
       seenIds.add(resolvedSong.id);
     }
 
-    // Append related album & category recommendations after current queue
+    // Append related album & category recommendations after current queue (cap at 15 to limit data)
     final related = _buildRelatedSongsFor(resolvedSong);
     for (final rec in related) {
       if (rec.streamUrl.isNotEmpty && seenIds.add(rec.id)) {
         smartQueue.add(rec);
-        if (smartQueue.length >= 45) break;
+        if (smartQueue.length >= 15) break;
       }
     }
 
@@ -751,9 +753,9 @@ class PlayerProvider extends ChangeNotifier {
 
     try {
       final results = await Future.wait([
-        _saavnService.searchSongs(clean).catchError((_) => <Song>[]),
-        _saavnService.searchAlbums(clean).catchError((_) => <Album>[]),
-        _ytMusicService.searchSongs(clean).catchError((_) => <Song>[]),
+        _saavnService.searchSongs(clean, limit: 15).catchError((_) => <Song>[]),
+        _saavnService.searchAlbums(clean, limit: 10).catchError((_) => <Album>[]),
+        _ytMusicService.searchSongs(clean, limit: 12).catchError((_) => <Song>[]),
       ]);
       _onlineSearchResults = results[0] as List<Song>;
       _onlineAlbumSearchResults = results[1] as List<Album>;
@@ -920,6 +922,8 @@ class PlayerProvider extends ChangeNotifier {
     _syncFavoritesFlag(_recommendedSongs);
   }
 
+  DateTime? _lastOnlineTrendingFetch;
+
   /// Load Today's Trending Hits, Global Top 50, Regional & Curated Sections
   Future<void> loadOnlineTrending({bool forceRefresh = false}) async {
     final hasData = _onlineTrendingSongs.isNotEmpty &&
@@ -932,8 +936,11 @@ class PlayerProvider extends ChangeNotifier {
         _onlineRajasthaniSongs.isNotEmpty &&
         _onlineMarwadiSongs.isNotEmpty;
 
-    // If data is already in memory from disk cache, update silently in background with ZERO UI flicker or blink!
+    // If fresh data is already cached in memory/disk (< 30 min old), avoid redundant 30+ API requests
     if (hasData && !forceRefresh) {
+      final isFresh = _lastOnlineTrendingFetch != null &&
+          DateTime.now().difference(_lastOnlineTrendingFetch!).inMinutes < 30;
+      if (isFresh) return;
       _fetchOnlineTrendingSilently();
       return;
     }
@@ -949,21 +956,23 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   Future<void> _fetchOnlineTrendingSilently() async {
+    _lastOnlineTrendingFetch = DateTime.now();
     try {
+      final int sectionLimit = DataSaverService().isEnabled ? 25 : 40;
       final futures = await Future.wait([
-        _saavnService.getTrendingToday(),
-        _saavnService.getGlobalTop50(),
-        _saavnService.getRomanticTop50(),
-        _saavnService.getPunjabiTop50(),
-        _saavnService.getBhaktiTop50(),
-        _saavnService.getDjRemixTop50(),
-        _saavnService.getHaryanviTop50(),
-        _saavnService.getRajasthaniTop50(),
-        _saavnService.getMarwadiHits(),
-        _saavnService.getBhojpuriTop50(),
-        _saavnService.get90sRetroTop50(),
-        _saavnService.getLofiHits(),
-        _saavnService.getSadSongsTop50(),
+        _saavnService.getTrendingToday(limit: sectionLimit),
+        _saavnService.getGlobalTop50(limit: sectionLimit),
+        _saavnService.getRomanticTop50(limit: sectionLimit),
+        _saavnService.getPunjabiTop50(limit: sectionLimit),
+        _saavnService.getBhaktiTop50(limit: sectionLimit),
+        _saavnService.getDjRemixTop50(limit: sectionLimit),
+        _saavnService.getHaryanviTop50(limit: sectionLimit),
+        _saavnService.getRajasthaniTop50(limit: sectionLimit),
+        _saavnService.getMarwadiHits(limit: 30),
+        _saavnService.getBhojpuriTop50(limit: sectionLimit),
+        _saavnService.get90sRetroTop50(limit: sectionLimit),
+        _saavnService.getLofiHits(limit: 25),
+        _saavnService.getSadSongsTop50(limit: sectionLimit),
       ]);
 
       // 🔥 TRENDING NOW: Strictly the Top 50 songs most played across all users combined!
@@ -1050,6 +1059,10 @@ class PlayerProvider extends ChangeNotifier {
         _syncFavoritesFlag(_onlineRetroSongs);
         _syncFavoritesFlag(_onlineLofiSongs);
         _syncFavoritesFlag(_onlineSadSongs);
+        final cachedTs = prefs.getInt('cache_online_ts') ?? 0;
+        if (cachedTs > 0) {
+          _lastOnlineTrendingFetch = DateTime.fromMillisecondsSinceEpoch(cachedTs);
+        }
         notifyListeners();
       }
     } catch (e) {
@@ -1099,6 +1112,7 @@ class PlayerProvider extends ChangeNotifier {
       if (_onlineSadSongs.isNotEmpty) {
         prefs.setString('cache_online_sad', jsonEncode(_onlineSadSongs.map((s) => s.toJson()).toList()));
       }
+      prefs.setInt('cache_online_ts', DateTime.now().millisecondsSinceEpoch);
     } catch (e) {
       debugPrint('Error saving cached online sections: $e');
     }

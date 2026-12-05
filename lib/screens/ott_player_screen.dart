@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../models/video_item.dart';
 import '../providers/player_provider.dart';
+import '../services/data_saver_service.dart';
 import '../services/shorts_service.dart';
 import 'video_player_screen.dart';
 
@@ -158,6 +159,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
   }
 
   String _buildCleanHtml(String ytId) {
+    final targetQuality = DataSaverService().isEnabled ? 'large' : 'hd720';
     return '''
 <!DOCTYPE html>
 <html>
@@ -208,6 +210,7 @@ class _OttPlayerScreenState extends State<OttPlayerScreen> {
           events: {
             onReady: function(event) {
               readyFired = true;
+              try { event.target.setPlaybackQuality('$targetQuality'); } catch(_) {}
               try { event.target.playVideo(); } catch(_) {}
               try {
                 if (window.MsixaBridge) window.MsixaBridge.postMessage('ready');

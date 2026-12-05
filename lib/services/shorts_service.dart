@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/short_video_item.dart';
+import 'data_saver_service.dart';
 
 class ShortsService {
   static final ShortsService _instance = ShortsService._internal();
@@ -251,19 +252,25 @@ class ShortsService {
         const Duration(milliseconds: 7500),
       );
 
+      final maxHeight = DataSaverService().maxVideoHeight;
       final muxedStreams = manifest.muxed.toList()
         ..sort((a, b) {
-          final resCmp = b.videoResolution.height.compareTo(a.videoResolution.height);
+          final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+          final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+          if (aFits != bFits) return bFits.compareTo(aFits);
+          final resCmp = DataSaverService().isEnabled
+              ? a.videoResolution.height.compareTo(b.videoResolution.height)
+              : b.videoResolution.height.compareTo(a.videoResolution.height);
           if (resCmp != 0) return resCmp;
-          return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          return a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond);
         });
       final bestMuxed = muxedStreams.isNotEmpty ? muxedStreams.first : null;
       String chosenUrl = bestMuxed?.url.toString() ?? '';
       int chosenHeight = bestMuxed?.videoResolution.height ?? 0;
       String companionAudio = '';
 
-      // If muxed is unavailable or low resolution (<720p), check videoOnly for crystal clear 1080p/720p
-      if (chosenHeight < 720 && manifest.videoOnly.isNotEmpty) {
+      // Only upgrade to videoOnly 720p+ when Data Saver is OFF and muxed is sub-720p
+      if (!DataSaverService().isEnabled && chosenHeight < 720 && manifest.videoOnly.isNotEmpty) {
         final vOnly = manifest.videoOnly.toList()
           ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
         final bestVOnly = vOnly.first;
@@ -354,10 +361,16 @@ class ShortsService {
 
       final muxedStreams = manifest.muxed.toList();
       if (muxedStreams.isNotEmpty) {
+        final maxHeight = DataSaverService().maxVideoHeight;
         muxedStreams.sort((a, b) {
-          final resCmp = b.videoResolution.height.compareTo(a.videoResolution.height);
+          final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+          final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+          if (aFits != bFits) return bFits.compareTo(aFits);
+          final resCmp = DataSaverService().isEnabled
+              ? a.videoResolution.height.compareTo(b.videoResolution.height)
+              : b.videoResolution.height.compareTo(a.videoResolution.height);
           if (resCmp != 0) return resCmp;
-          return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          return a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond);
         });
         final url = muxedStreams.first.url.toString();
         _streamCache[videoId] = url;

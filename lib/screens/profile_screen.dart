@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/cloud_backend_service.dart';
+import '../services/data_saver_service.dart';
 import '../services/language_service.dart';
 import '../services/update_service.dart';
 import '../services/app_share_service.dart';
@@ -487,6 +488,31 @@ class ProfileScreen extends StatelessWidget {
               style: GoogleFonts.syne(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
+            ListenableBuilder(
+              listenable: DataSaverService(),
+              builder: (context, _) {
+                final saver = DataSaverService();
+                return SwitchListTile(
+                  secondary: Icon(
+                    saver.isEnabled ? Icons.data_saver_on_rounded : Icons.high_quality_rounded,
+                    color: saver.isEnabled ? const Color(0xFF10B981) : const Color(0xFF00E5FF),
+                  ),
+                  title: Text(
+                    lang.isHindi ? 'डेटा सेवर मोड (Data Saver)' : 'Data Saver Mode',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    saver.isEnabled
+                        ? (lang.isHindi ? 'चालू: 96kbps ऑडियो / 480p वीडियो (कम डेटा खर्च)' : 'ON: 96kbps audio & 480p video (~70% less data)')
+                        : (lang.isHindi ? 'बंद: HD स्ट्रीमिंग (अधिक डेटा खर्च)' : 'OFF: HD audio & video streaming'),
+                    style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+                  ),
+                  value: saver.isEnabled,
+                  activeColor: const Color(0xFF10B981),
+                  onChanged: (v) => saver.setEnabled(v),
+                );
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.language_rounded, color: Color(0xFF00E5FF)),
               title: const Text('Language (भाषा)', style: TextStyle(color: Colors.white)),

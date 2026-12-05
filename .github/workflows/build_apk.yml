@@ -1000,10 +1000,7 @@ jobs:
                                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keySpec)
                                    val decoded = android.util.Base64.decode(enc, android.util.Base64.DEFAULT)
                                    val decryptedBytes = cipher.doFinal(decoded)
-                                   var url = String(decryptedBytes, Charsets.UTF_8)
-                                   if (url.contains("_96.mp4")) {
-                                       url = url.replace("_96.mp4", "_160.mp4")
-                                   }
+                                   val url = String(decryptedBytes, Charsets.UTF_8)
                                    result.success(url)
                                }
                            } catch (e: Exception) {
@@ -1022,9 +1019,7 @@ jobs:
                                        else {
                                            val decoded = android.util.Base64.decode(enc, android.util.Base64.DEFAULT)
                                            val decryptedBytes = cipher.doFinal(decoded)
-                                           var url = String(decryptedBytes, Charsets.UTF_8)
-                                           if (url.contains("_96.mp4")) url = url.replace("_96.mp4", "_160.mp4")
-                                           url
+                                           String(decryptedBytes, Charsets.UTF_8)
                                        }
                                    } catch (_: Throwable) { "" }
                                }
@@ -1158,14 +1153,14 @@ jobs:
                   if "setEnableDecoderFallback(true)" not in content and "new ExoPlayer.Builder(context)" in content:
                       content = content.replace(
                           "new ExoPlayer.Builder(context)",
-                          "new ExoPlayer.Builder(context, new androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true).setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1500, 3000).build()).setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)"
+                          "new ExoPlayer.Builder(context, new androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true).setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(5000, 15000, 1000, 2000).build()).setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)"
                       )
                       modified = True
               elif "com.google.android.exoplayer2" in content:
                   if "setEnableDecoderFallback(true)" not in content and "new ExoPlayer.Builder(context)" in content:
                       content = content.replace(
                           "new ExoPlayer.Builder(context)",
-                          "new ExoPlayer.Builder(context, new com.google.android.exoplayer2.DefaultRenderersFactory(context).setEnableDecoderFallback(true)).setLoadControl(new com.google.android.exoplayer2.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1500, 3000).build()).setSeekParameters(com.google.android.exoplayer2.SeekParameters.CLOSEST_SYNC)"
+                          "new ExoPlayer.Builder(context, new com.google.android.exoplayer2.DefaultRenderersFactory(context).setEnableDecoderFallback(true)).setLoadControl(new com.google.android.exoplayer2.DefaultLoadControl.Builder().setBufferDurationsMs(5000, 15000, 1000, 2000).build()).setSeekParameters(com.google.android.exoplayer2.SeekParameters.CLOSEST_SYNC)"
                       )
                       modified = True
               if modified:

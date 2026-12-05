@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
+import 'data_saver_service.dart';
 
 enum RepeatMode { off, all, one }
 
@@ -14,7 +15,19 @@ class AudioPlayerService {
     _initListener();
   }
 
-  final AudioPlayer _player = AudioPlayer();
+  // Compact ExoPlayer buffer (15s / 512KB max instead of 50s default) so skipping songs never wastes mobile data
+  final AudioPlayer _player = AudioPlayer(
+    audioLoadConfiguration: const AudioLoadConfiguration(
+      androidLoadControl: AndroidLoadControl(
+        minBufferDuration: Duration(seconds: 6),
+        maxBufferDuration: Duration(seconds: 15),
+        bufferForPlaybackDuration: Duration(milliseconds: 1200),
+        bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 2500),
+        targetBufferBytes: 512 * 1024,
+        prioritizeTimeOverSizeThresholds: false,
+      ),
+    ),
+  );
 
   Song? _currentSong;
   List<Song> _queue = [];
@@ -95,10 +108,13 @@ class AudioPlayerService {
     if (song.streamUrl.startsWith('assets/')) {
       return AudioSource.asset(song.streamUrl, tag: mediaItem);
     }
-    // 2. Online streaming URL with optimized headers (zero 403 blocks, zero Opus mute)
+    // 2. Online streaming URL with optimized bitrate & headers (zero 403 blocks, zero Opus mute)
     if (song.streamUrl.startsWith('http://') || song.streamUrl.startsWith('https://')) {
-      final safeUri = Uri.tryParse(song.streamUrl) ?? Uri.parse(Uri.encodeFull(song.streamUrl));
-      final isYt = song.streamUrl.contains('googlevideo.com') || song.streamUrl.contains('youtube.com');
+      final optimizedUrl = song.streamUrl.contains('saavncdn.com')
+          ? DataSaverService().optimizeSaavnAudioUrl(song.streamUrl)
+          : song.streamUrl;
+      final safeUri = Uri.tryParse(optimizedUrl) ?? Uri.parse(Uri.encodeFull(optimizedUrl));
+      final isYt = optimizedUrl.contains('googlevideo.com') || optimizedUrl.contains('youtube.com');
       return AudioSource.uri(
         safeUri,
         headers: {

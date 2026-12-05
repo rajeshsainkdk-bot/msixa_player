@@ -5,6 +5,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'theme/app_theme.dart';
 import 'providers/player_provider.dart';
 import 'services/cloud_backend_service.dart';
+import 'services/data_saver_service.dart';
 import 'services/language_service.dart';
 import 'services/r2_storage_service.dart';
 import 'screens/main_navigation_screen.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   // Fast Parallel Cloud & Service Initializations for Instant App Launch (<300ms)
   await Future.wait([
     LanguageService().init(),
+    DataSaverService().init(),
     CloudBackendService().init(),
     R2StorageService().init(),
   ]);
@@ -62,6 +64,9 @@ class MsixaPlayerApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<LanguageService>.value(
           value: LanguageService(),
+        ),
+        ChangeNotifierProvider<DataSaverService>.value(
+          value: DataSaverService(),
         ),
       ],
       child: AnimatedBuilder(
