@@ -96,19 +96,27 @@ class OttPlayerScreen extends StatefulWidget {
       return;
     }
 
-    // 4. YouTube media IDs -> In-App Cinema WebView Player (Instant 0ms start, 1080p, exact video)
+    // 4. YouTube media IDs -> Native In-App ExoPlayer (VideoPlayerScreen)
+    // Zero YouTube branding/watermark, automatic landscape/portrait rotation, native blue progress bar!
     if (youtubeId != null && youtubeId.isNotEmpty) {
+      final video = VideoItem(
+        id: 'ott_yt_$youtubeId',
+        title: title,
+        displayName: title,
+        path: 'yt_extract://$youtubeId',
+        duration: durationMs,
+        size: 0,
+        resolution: quality,
+        folder: category,
+        isLive: false,
+      );
+
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => OttPlayerScreen(
-            title: title,
-            subtitle: subtitle,
-            youtubeId: youtubeId,
-            streamUrl: streamUrl,
-            category: category,
-            quality: quality,
-            isLive: false,
+          builder: (_) => VideoPlayerScreen(
+            video: video,
+            playlist: [video],
           ),
         ),
       );

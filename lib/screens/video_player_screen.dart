@@ -272,15 +272,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return true;
   }
 
-  /// High-compatibility stream HTTP headers (Anti-403 & No-hotlink protection)
+  /// High-compatibility stream HTTP headers matching GoogleVideo client signature & CDN rules
   static Map<String, String> _buildStreamHeaders(String url) {
     final isYt = url.contains('googlevideo.com') || url.contains('youtube.com');
     if (isYt) {
+      if (url.contains('c=IOS')) {
+        return const {
+          'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+          'Accept': '*/*',
+        };
+      }
+      if (url.contains('c=ANDROID')) {
+        return const {
+          'User-Agent': 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip',
+          'Accept': '*/*',
+        };
+      }
       return const {
         'User-Agent':
             'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
         'Accept': '*/*',
-        'Referer': 'https://www.youtube.com/',
       };
     }
     return const {
@@ -732,6 +743,34 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
 
       bool initialized = false;
+
+      // 0. Resolve direct native stream from YouTube video ID without any WebView branding
+      if (_currentVideo.path.startsWith('yt_extract://')) {
+        final ytId = _currentVideo.path.replaceFirst('yt_extract://', '').trim();
+        if (ytId.isNotEmpty) {
+          final resolved = await ShortsService().resolveBestHdStream(ytId, _currentVideo.folder);
+          final resolvedUrl = resolved['videoUrl'] ?? '';
+          final compAudio = resolved['audioUrl'] ?? '';
+          final fbUrl = resolved['fallbackUrl'] ?? '';
+          final resLabel = resolved['resolution'] ?? _currentVideo.resolution;
+          if (resolvedUrl.isNotEmpty && resolvedUrl.startsWith('http')) {
+            _currentVideo = _currentVideo.copyWith(
+              path: resolvedUrl,
+              companionAudioUrl: compAudio,
+              fallbackPath: fbUrl,
+              resolution: resLabel,
+            );
+          } else {
+            if (mounted) {
+              setState(() {
+                _hasError = true;
+                _errorMessage = '${_currentVideo.title} का स्ट्रीम लिंक लोड नहीं हो सका। कृपया पुनः प्रयास करें।';
+              });
+            }
+            return;
+          }
+        }
+      }
 
       // 1. Direct Online Network Streams (Live TV, HLS .m3u8, MP4 Streams)
       if (_currentVideo.path.startsWith('http://') || _currentVideo.path.startsWith('https://')) {
@@ -3753,6 +3792,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         setState(() {
                           _hasError = false;
                           _autoRetryCount = 0;
+                          if (_currentVideo.id.startsWith('ott_yt_')) {
+                            final ytId = _currentVideo.id.replaceFirst('ott_yt_', '');
+                            _currentVideo = _currentVideo.copyWith(
+                              path: 'yt_extract://$ytId',
+                              companionAudioUrl: '',
+                              fallbackPath: '',
+                            );
+                          }
                         });
                         _initializeVideo();
                       },

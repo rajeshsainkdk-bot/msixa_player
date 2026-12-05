@@ -506,7 +506,7 @@ class _ShortDramaCategoryScreenState extends State<ShortDramaCategoryScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            drama.hindiTitle.isNotEmpty ? drama.hindiTitle : drama.title,
+                            drama.title,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -820,42 +820,60 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
     _loadEpisodeVideo();
   }
 
+  static Map<String, String> _buildDramaHeaders(String url) {
+    final isYt = url.contains('googlevideo.com') || url.contains('youtube.com');
+    if (isYt) {
+      if (url.contains('c=IOS')) {
+        return const {
+          'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+          'Accept': '*/*',
+        };
+      }
+      if (url.contains('c=ANDROID')) {
+        return const {
+          'User-Agent': 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip',
+          'Accept': '*/*',
+        };
+      }
+    }
+    return const {
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      'Accept': '*/*',
+    };
+  }
+
   Future<void> _loadEpisodeVideo() async {
+    if (mounted) {
+      setState(() {
+        _isInitialized = false;
+        _hasError = false;
+      });
+    }
     try {
-      String? streamUrl = widget.episode.directStreamUrl;
-      if (streamUrl == null || streamUrl.isEmpty) {
+      String? primaryUrl = widget.episode.directStreamUrl;
+      String? secondaryUrl;
+
+      if (primaryUrl == null || primaryUrl.isEmpty) {
         final vId = widget.episode.videoId;
         if (vId != null && vId.isNotEmpty) {
-          streamUrl = await ShortsService().resolveStreamUrl(vId);
+          final resolved = await ShortsService().resolveBestHdStream(vId, 'Dramas');
+          primaryUrl = resolved['videoUrl'];
+          secondaryUrl = resolved['fallbackUrl'];
         }
       }
-      streamUrl ??= ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId);
 
-      bool initialized = false;
       final candidates = <String>[
-        streamUrl,
-        ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId),
-        'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-        'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+        if (primaryUrl != null && primaryUrl.isNotEmpty && primaryUrl.startsWith('http')) primaryUrl,
+        if (secondaryUrl != null && secondaryUrl.isNotEmpty && secondaryUrl.startsWith('http')) secondaryUrl,
       ];
 
+      bool initialized = false;
       for (final url in candidates) {
-        if (url.isEmpty) continue;
         try {
-          final isYt = url.contains('googlevideo.com') || url.contains('youtube.com');
           _videoController = VideoPlayerController.networkUrl(
             Uri.parse(url),
-            httpHeaders: isYt
-                ? const {
-                    'User-Agent':
-                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
-                    'Accept': '*/*',
-                  }
-                : const {
-                    'User-Agent':
-                        'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                    'Accept': '*/*',
-                  },
+            httpHeaders: _buildDramaHeaders(url),
           );
           await _videoController!.initialize();
           initialized = true;
@@ -894,26 +912,35 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
   void _handleEpisodePlaybackError() async {
     if (!mounted || _videoController == null) return;
     try {
-      final safeUrl = ShortsService().getFallbackStreamUrl('Trending', widget.episode.videoId);
       await _videoController?.dispose();
-      _videoController = VideoPlayerController.networkUrl(
-        Uri.parse(safeUrl),
-        httpHeaders: const {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-          'Accept': '*/*',
-        },
-      );
-      await _videoController!.initialize();
-      _videoController!.setLooping(true);
-      await _videoController!.play();
-      if (mounted) {
-        setState(() {
-          _hasError = false;
-          _isInitialized = true;
-        });
+      _videoController = null;
+      final vId = widget.episode.videoId;
+      if (vId != null && vId.isNotEmpty) {
+        final resolved = await ShortsService().resolveBestHdStream(vId, 'Dramas');
+        final retryUrl = resolved['fallbackUrl']?.isNotEmpty == true
+            ? resolved['fallbackUrl']!
+            : (resolved['videoUrl'] ?? '');
+        if (retryUrl.isNotEmpty && retryUrl.startsWith('http')) {
+          _videoController = VideoPlayerController.networkUrl(
+            Uri.parse(retryUrl),
+            httpHeaders: _buildDramaHeaders(retryUrl),
+          );
+          await _videoController!.initialize();
+          _videoController!.setLooping(true);
+          await _videoController!.play();
+          if (mounted) {
+            setState(() {
+              _hasError = false;
+              _isInitialized = true;
+            });
+          }
+          return;
+        }
       }
-    } catch (_) {}
+      if (mounted) setState(() => _hasError = true);
+    } catch (_) {
+      if (mounted) setState(() => _hasError = true);
+    }
   }
 
   @override
@@ -955,11 +982,13 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
       behavior: HitTestBehavior.opaque,
       child: Stack(
         children: [
-          // 1. Native Full Vertical Video Frame
+          // 1. Native In-App Video Frame respecting natural portrait/landscape aspect ratio
           if (_isInitialized && _videoController != null)
             SizedBox.expand(
               child: FittedBox(
-                fit: BoxFit.cover,
+                fit: (_videoController!.value.size.height >= _videoController!.value.size.width)
+                    ? BoxFit.cover
+                    : BoxFit.contain,
                 child: SizedBox(
                   width: _videoController!.value.size.width,
                   height: _videoController!.value.size.height,
@@ -974,11 +1003,21 @@ class _VerticalEpisodeItemState extends State<_VerticalEpisodeItem> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline_rounded, color: Colors.white38, size: 40),
+                    const Icon(Icons.error_outline_rounded, color: Colors.white54, size: 42),
                     const SizedBox(height: 12),
                     Text(
-                      'Episode Stream Connecting...',
+                      'Could not load episode stream',
                       style: GoogleFonts.outfit(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF00E5FF),
+                        foregroundColor: Colors.black,
+                      ),
+                      onPressed: _loadEpisodeVideo,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),

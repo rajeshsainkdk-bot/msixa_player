@@ -219,10 +219,9 @@ class ShortsService {
     return List<ShortVideoItem>.from(candidate);
   }
 
-  /// High-reliability 200 OK CDN stream pool for instant, zero-buffering playback
+  /// High-reliability 200 OK CDN stream pool for instant fallback when explicit stream unavailable
   static const List<String> _reliableStreamPool = [
     'https://filesamples.com/samples/video/mp4/sample_960x400_ocean_with_audio.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
   ];
 
   /// High-reliability CDN stream URL
@@ -234,177 +233,162 @@ class ShortsService {
     return _reliableStreamPool[0];
   }
 
-  /// Resolves the highest-quality 1080p/720p stream info with unblocked multi-mirror fallback
-  Future<Map<String, String>> resolveBestHdStream(String videoId, [String? category]) async {
-    if (_hdStreamCache.containsKey(videoId)) {
-      return _hdStreamCache[videoId]!;
-    }
+  /// Extracts a fresh manifest using iOS (HLS/Muxed) + AndroidSdkless + Safari + AndroidVR clients
+  Future<StreamManifest?> _fetchBestManifest(String videoId, Duration timeout) async {
+    try {
+      return await _ytClient.videos.streamsClient
+          .getManifest(
+            videoId,
+            ytClients: [
+              YoutubeApiClient.ios,
+              YoutubeApiClient.androidSdkless,
+              YoutubeApiClient.safari,
+            ],
+          )
+          .timeout(timeout);
+    } catch (_) {}
 
+    try {
+      return await _ytClient.videos.streamsClient
+          .getManifest(
+            videoId,
+            ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.tv],
+          )
+          .timeout(timeout);
+    } catch (_) {}
+
+    return null;
+  }
+
+  /// Resolves direct playable HD stream info (HLS .m3u8 or Muxed MP4) for native ExoPlayer
+  /// with ZERO YouTube WebView branding and full auto-rotation.
+  Future<Map<String, String>> resolveBestHdStream(String videoId, [String? category]) async {
     if (videoId.startsWith('http://') || videoId.startsWith('https://')) {
       final map = {'videoUrl': videoId, 'audioUrl': '', 'fallbackUrl': videoId, 'resolution': '1080p Full HD'};
       _hdStreamCache[videoId] = map;
       return map;
     }
 
-    // 1. YouTubeExplode direct progressive stream (7.5s comprehensive timeout)
+    // Extract fresh direct stream URLs cleanly (skipping expired googlevideo links)
     try {
-      final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(milliseconds: 7500),
-      );
+      final manifest = await _fetchBestManifest(videoId, const Duration(milliseconds: 9000));
+      if (manifest != null) {
+        final maxHeight = DataSaverService().maxVideoHeight;
 
-      final maxHeight = DataSaverService().maxVideoHeight;
-      final muxedStreams = manifest.muxed.toList()
-        ..sort((a, b) {
-          final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
-          final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
-          if (aFits != bFits) return bFits.compareTo(aFits);
-          final resCmp = DataSaverService().isEnabled
-              ? a.videoResolution.height.compareTo(b.videoResolution.height)
-              : b.videoResolution.height.compareTo(a.videoResolution.height);
-          if (resCmp != 0) return resCmp;
-          return a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond);
-        });
-      final bestMuxed = muxedStreams.isNotEmpty ? muxedStreams.first : null;
-      String chosenUrl = bestMuxed?.url.toString() ?? '';
-      int chosenHeight = bestMuxed?.videoResolution.height ?? 0;
-      String companionAudio = '';
+        // 1. Priority: HLS Muxed stream (.m3u8 with embedded audio + video — single adaptive stream!)
+        final hlsMuxed = manifest.hls.whereType<HlsMuxedStreamInfo>().toList()
+          ..sort((a, b) {
+            final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+            final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+            if (aFits != bFits) return bFits.compareTo(aFits);
+            final resCmp = DataSaverService().isEnabled
+                ? a.videoResolution.height.compareTo(b.videoResolution.height)
+                : b.videoResolution.height.compareTo(a.videoResolution.height);
+            if (resCmp != 0) return resCmp;
+            return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          });
 
-      // Only upgrade to videoOnly 720p+ when Data Saver is OFF and muxed is sub-720p
-      if (!DataSaverService().isEnabled && chosenHeight < 720 && manifest.videoOnly.isNotEmpty) {
-        final vOnly = manifest.videoOnly.toList()
-          ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-        final bestVOnly = vOnly.first;
-        if (bestVOnly.videoResolution.height > chosenHeight) {
-          chosenUrl = bestVOnly.url.toString();
-          chosenHeight = bestVOnly.videoResolution.height;
-          final aOnly = manifest.audioOnly.toList()
-            ..sort((a, b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
-          if (aOnly.isNotEmpty) {
-            companionAudio = aOnly.first.url.toString();
+        // 2. Progressive Muxed MP4 streams (audio + video in single .mp4)
+        final muxedStreams = manifest.muxed.toList()
+          ..sort((a, b) {
+            final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+            final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+            if (aFits != bFits) return bFits.compareTo(aFits);
+            final resCmp = DataSaverService().isEnabled
+                ? a.videoResolution.height.compareTo(b.videoResolution.height)
+                : b.videoResolution.height.compareTo(a.videoResolution.height);
+            if (resCmp != 0) return resCmp;
+            return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          });
+
+        String chosenUrl = '';
+        int chosenHeight = 0;
+        String fallbackUrl = '';
+
+        if (hlsMuxed.isNotEmpty) {
+          chosenUrl = hlsMuxed.first.url.toString();
+          chosenHeight = hlsMuxed.first.videoResolution.height;
+          if (muxedStreams.isNotEmpty) {
+            fallbackUrl = muxedStreams.first.url.toString();
           }
+        } else if (muxedStreams.isNotEmpty) {
+          chosenUrl = muxedStreams.first.url.toString();
+          chosenHeight = muxedStreams.first.videoResolution.height;
+        }
+
+        if (chosenUrl.isNotEmpty) {
+          return {
+            'videoUrl': chosenUrl,
+            'audioUrl': '',
+            'fallbackUrl': fallbackUrl,
+            'resolution': chosenHeight >= 1080
+                ? '1080p Full HD'
+                : (chosenHeight > 0 ? '${chosenHeight}p HD' : '720p HD'),
+          };
+        }
+
+        // 3. Last resort: videoOnly + audioOnly if muxed/hls were absent
+        if (manifest.videoOnly.isNotEmpty) {
+          final vOnly = manifest.videoOnly.toList()
+            ..sort((a, b) {
+              final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+              final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+              if (aFits != bFits) return bFits.compareTo(aFits);
+              return b.videoResolution.height.compareTo(a.videoResolution.height);
+            });
+          final aOnly = manifest.audioOnly.toList()
+            ..sort((a, b) => a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond));
+          return {
+            'videoUrl': vOnly.first.url.toString(),
+            'audioUrl': aOnly.isNotEmpty ? aOnly.first.url.toString() : '',
+            'fallbackUrl': '',
+            'resolution': vOnly.first.videoResolution.height >= 720
+                ? '${vOnly.first.videoResolution.height}p HD'
+                : '${vOnly.first.videoResolution.height}p',
+          };
         }
       }
-
-      if (chosenUrl.isNotEmpty) {
-        final res = {
-          'videoUrl': chosenUrl,
-          'audioUrl': companionAudio,
-          'fallbackUrl': getFallbackStreamUrl(category, videoId),
-          'resolution': chosenHeight >= 1080 ? '1080p Full HD' : (chosenHeight > 0 ? '${chosenHeight}p HD' : '1080p Full HD'),
-        };
-        _hdStreamCache[videoId] = res;
-        _streamCache[videoId] = chosenUrl;
-        return res;
-      }
     } catch (_) {}
 
-    // 2. Piped / Invidious unblocked streaming proxy mirror
-    try {
-      final endpoints = [
-        'https://pipedapi.kavin.rocks/streams/$videoId',
-        'https://api.piped.privacydev.net/streams/$videoId',
-      ];
-      for (final ep in endpoints) {
-        try {
-          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 3500));
-          if (resp.statusCode == 200) {
-            final data = jsonDecode(resp.body);
-            final vStreams = data['videoStreams'] as List<dynamic>?;
-            if (vStreams != null && vStreams.isNotEmpty) {
-              // Sort by quality/height descending to pick 1080p/720p
-              vStreams.sort((a, b) {
-                final hA = (a['height'] as num?)?.toInt() ?? 0;
-                final hB = (b['height'] as num?)?.toInt() ?? 0;
-                return hB.compareTo(hA);
-              });
-              final directUrl = vStreams.first['url']?.toString();
-              final height = (vStreams.first['height'] as num?)?.toInt() ?? 1080;
-              if (directUrl != null && directUrl.startsWith('http')) {
-                final res = {
-                  'videoUrl': directUrl,
-                  'audioUrl': '',
-                  'fallbackUrl': getFallbackStreamUrl(category, videoId),
-                  'resolution': height >= 1080 ? '1080p Full HD' : '${height}p HD',
-                };
-                _hdStreamCache[videoId] = res;
-                _streamCache[videoId] = directUrl;
-                return res;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    final fallback = getFallbackStreamUrl(category, videoId);
-    final map = {'videoUrl': fallback, 'audioUrl': '', 'fallbackUrl': fallback, 'resolution': '1080p Full HD'};
-    _hdStreamCache[videoId] = map;
-    return map;
+    return {'videoUrl': '', 'audioUrl': '', 'fallbackUrl': '', 'resolution': '720p HD'};
   }
 
-  /// Resolves direct .mp4 media stream URL directly with Connection Pooling & fast fallback
+  /// Resolves direct playable .m3u8 or .mp4 media stream URL for native ExoPlayer
   Future<String?> resolveStreamUrl(String videoId, [String? category]) async {
-    if (_streamCache.containsKey(videoId)) {
-      return _streamCache[videoId];
-    }
-
     if (videoId.startsWith('http://') || videoId.startsWith('https://')) {
-      _streamCache[videoId] = videoId;
       return videoId;
     }
 
-    // 1. YouTubeExplode direct progressive stream (3.5s fast timeout)
     try {
-      final manifest = await _ytClient.videos.streamsClient.getManifest(videoId).timeout(
-        const Duration(milliseconds: 3500),
-      );
-
-      final muxedStreams = manifest.muxed.toList();
-      if (muxedStreams.isNotEmpty) {
+      final manifest = await _fetchBestManifest(videoId, const Duration(milliseconds: 7000));
+      if (manifest != null) {
         final maxHeight = DataSaverService().maxVideoHeight;
-        muxedStreams.sort((a, b) {
-          final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
-          final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
-          if (aFits != bFits) return bFits.compareTo(aFits);
-          final resCmp = DataSaverService().isEnabled
-              ? a.videoResolution.height.compareTo(b.videoResolution.height)
-              : b.videoResolution.height.compareTo(a.videoResolution.height);
-          if (resCmp != 0) return resCmp;
-          return a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond);
-        });
-        final url = muxedStreams.first.url.toString();
-        _streamCache[videoId] = url;
-        return url;
+
+        final muxedStreams = manifest.muxed.toList()
+          ..sort((a, b) {
+            final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+            final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+            if (aFits != bFits) return bFits.compareTo(aFits);
+            return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          });
+        if (muxedStreams.isNotEmpty) {
+          return muxedStreams.first.url.toString();
+        }
+
+        final hlsMuxed = manifest.hls.whereType<HlsMuxedStreamInfo>().toList()
+          ..sort((a, b) {
+            final aFits = a.videoResolution.height <= maxHeight ? 1 : 0;
+            final bFits = b.videoResolution.height <= maxHeight ? 1 : 0;
+            if (aFits != bFits) return bFits.compareTo(aFits);
+            return b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
+          });
+        if (hlsMuxed.isNotEmpty) {
+          return hlsMuxed.first.url.toString();
+        }
       }
     } catch (_) {}
 
-    // 2. Piped unblocked mirror
-    try {
-      final endpoints = [
-        'https://pipedapi.kavin.rocks/streams/$videoId',
-        'https://api.piped.privacydev.net/streams/$videoId',
-      ];
-      for (final ep in endpoints) {
-        try {
-          final resp = await http.get(Uri.parse(ep)).timeout(const Duration(milliseconds: 2500));
-          if (resp.statusCode == 200) {
-            final data = jsonDecode(resp.body);
-            final vStreams = data['videoStreams'] as List<dynamic>?;
-            if (vStreams != null && vStreams.isNotEmpty) {
-              final directUrl = vStreams.first['url']?.toString();
-              if (directUrl != null && directUrl.startsWith('http')) {
-                _streamCache[videoId] = directUrl;
-                return directUrl;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    final fallback = getFallbackStreamUrl(category, videoId);
-    _streamCache[videoId] = fallback;
-    return fallback;
+    return null;
   }
 
   /// Pre-warms stream URLs in the background to ensure ZERO-LATENCY instant playback
