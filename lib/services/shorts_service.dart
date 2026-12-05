@@ -233,7 +233,7 @@ class ShortsService {
     return _reliableStreamPool[0];
   }
 
-  /// Extracts a fresh manifest using iOS (HLS/Muxed) + AndroidSdkless + Safari + AndroidVR clients
+  /// Extracts a fresh manifest using iOS (HLS/Muxed) + AndroidVR + Android + Safari clients
   Future<StreamManifest?> _fetchBestManifest(String videoId, Duration timeout) async {
     try {
       return await _ytClient.videos.streamsClient
@@ -241,7 +241,8 @@ class ShortsService {
             videoId,
             ytClients: [
               YoutubeApiClient.ios,
-              YoutubeApiClient.androidSdkless,
+              YoutubeApiClient.androidVr,
+              YoutubeApiClient.android,
               YoutubeApiClient.safari,
             ],
           )
@@ -252,7 +253,7 @@ class ShortsService {
       return await _ytClient.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.tv],
+            ytClients: [YoutubeApiClient.tv, YoutubeApiClient.tvSimplyEmbedded],
           )
           .timeout(timeout);
     } catch (_) {}
